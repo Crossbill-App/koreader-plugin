@@ -320,6 +320,44 @@ describe("Network", function()
 		end)
 	end)
 
+	describe("withTimeouts", function()
+		local DEFAULTS = { block = SocketUtilFake.FILE_BLOCK_TIMEOUT, total = SocketUtilFake.FILE_TOTAL_TIMEOUT }
+
+		local function defaults()
+			return { block = Network.BLOCK_TIMEOUT, total = Network.TOTAL_TIMEOUT }
+		end
+
+		it("bounds the requests it runs and hands back what they returned", function()
+			local code = Network.withTimeouts(5, 10, function()
+				return Network.getJson(URL, "token-abc")
+			end)
+
+			assert.are.equal(200, code)
+			assert.are.same({ block = 5, total = 10 }, SocketUtilFake.lastTimeout())
+		end)
+
+		it("puts the defaults back afterwards", function()
+			Network.withTimeouts(5, 10, function() end)
+
+			Network.getJson(URL, "token-abc")
+
+			assert.are.same(DEFAULTS, defaults())
+			assert.are.same(DEFAULTS, SocketUtilFake.lastTimeout())
+		end)
+
+		it("puts the defaults back and raises again when the work raised", function()
+			local raised = { reason = "refused" }
+
+			local ok, err = pcall(Network.withTimeouts, 5, 10, function()
+				error(raised)
+			end)
+
+			assert.is_false(ok)
+			assert.are.equal(raised, err)
+			assert.are.same(DEFAULTS, defaults())
+		end)
+	end)
+
 	describe("a request that never completed", function()
 		it("reports the message as an error rather than as a status", function()
 			-- LuaSocket returns `nil, message`, and the message sits where a

@@ -11,7 +11,7 @@ putting the real module back afterwards so nothing else sees the fake.
 Every spec that does so used to carry its own version of this, each covering
 the slice of the module it needed. This one covers the union: the four kinds of
 request the plugin makes, each recording what it was asked for and answering
-with what the test queued, and the three WiFi calls.
+with what the test queued, the three WiFi calls, and `withTimeouts`.
 
 An instance per spec rather than one shared table: busted runs every spec in
 one process, and a `connected` or a queued answer left behind by one file would
@@ -54,6 +54,8 @@ function FakeNetwork:new(options)
 		wifi_disabled = 0,
 		-- What `whenOnline` was handed while offline, waiting to be run
 		waiting = nil,
+		-- What `withTimeouts` bounds the work it is running by, nil outside it
+		timeouts = nil,
 	}
 
 	-- The queued answers, per request kind, keyed by the field its calls are
@@ -146,6 +148,22 @@ function FakeNetwork:new(options)
 		return fake.connected == true
 	end
 
+	local function restoreTimeouts(saved, ok, ...)
+		fake.timeouts = saved
+		if not ok then
+			error((...), 0)
+		end
+		return ...
+	end
+
+	--- Run the work, with `timeouts` saying what it was bounded by while it runs
+	-- @return ... What the work returned
+	function fake.withTimeouts(block_timeout, total_timeout, fn)
+		local saved = fake.timeouts
+		fake.timeouts = { block = block_timeout, total = total_timeout }
+		return restoreTimeouts(saved, pcall(fn))
+	end
+
 	--- Forget the requests made, the queued answers and the WiFi
 	function fake.reset()
 		for record in pairs(queues) do
@@ -155,6 +173,7 @@ function FakeNetwork:new(options)
 		fake.connected = starts_connected
 		fake.wifi_disabled = 0
 		fake.waiting = nil
+		fake.timeouts = nil
 	end
 
 	return fake
