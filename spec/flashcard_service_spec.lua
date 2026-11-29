@@ -1,3 +1,4 @@
+local Iso8601 = require("modules/iso8601")
 local UpgradeRequired = require("modules/upgrade_required")
 local FakeFlashcardStore = require("fake_flashcard_store")
 local FakeNetwork = require("fake_network")
@@ -21,16 +22,12 @@ local DAY = 24 * HOUR
 -- KOReader's JSON decodes null to a function sentinel rather than nil.
 local JSON_NULL = function() end
 
-local function iso(epoch)
-	return os.date("!%Y-%m-%dT%H:%M:%SZ", epoch)
-end
-
 local function previews()
 	return {
-		again = iso(FETCHED_AT_EPOCH + 8 * HOUR),
-		hard = iso(FETCHED_AT_EPOCH + DAY),
-		good = iso(FETCHED_AT_EPOCH + 2 * DAY),
-		easy = iso(FETCHED_AT_EPOCH + 4 * DAY),
+		again = Iso8601.fromEpoch(FETCHED_AT_EPOCH + 8 * HOUR),
+		hard = Iso8601.fromEpoch(FETCHED_AT_EPOCH + DAY),
+		good = Iso8601.fromEpoch(FETCHED_AT_EPOCH + 2 * DAY),
+		easy = Iso8601.fromEpoch(FETCHED_AT_EPOCH + 4 * DAY),
 	}
 end
 
@@ -434,10 +431,10 @@ describe("FlashcardService", function()
 
 		it("keeps new cards and cards due by the device clock, in the cached order", function()
 			cached({
-				card(1, iso(FETCHED_AT_EPOCH - DAY)),
-				card(2, iso(FETCHED_AT_EPOCH + 30 * 60)),
-				card(3, iso(FETCHED_AT_EPOCH + HOUR)),
-				card(4, iso(FETCHED_AT_EPOCH + 2 * HOUR)),
+				card(1, Iso8601.fromEpoch(FETCHED_AT_EPOCH - DAY)),
+				card(2, Iso8601.fromEpoch(FETCHED_AT_EPOCH + 30 * 60)),
+				card(3, Iso8601.fromEpoch(FETCHED_AT_EPOCH + HOUR)),
+				card(4, Iso8601.fromEpoch(FETCHED_AT_EPOCH + 2 * HOUR)),
 				card(5, nil),
 			})
 
@@ -546,7 +543,7 @@ describe("FlashcardService", function()
 		end)
 
 		it("does not open with nothing due", function()
-			cachedWithSwitch(true, { card(1, iso(FETCHED_AT_EPOCH + DAY)) })
+			cachedWithSwitch(true, { card(1, Iso8601.fromEpoch(FETCHED_AT_EPOCH + DAY)) })
 
 			assert.is_nil(serviceWith(apiAnswering()):autoShowCards(BOOK))
 		end)
