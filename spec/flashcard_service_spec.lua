@@ -120,12 +120,12 @@ describe("FlashcardService", function()
 			assert.are.same({ 3, 1, 2 }, idsOf(store:getBook(BOOK)))
 		end)
 
-		it("keeps the book's review switch", function()
+		it("keeps the book's review switch, and when the device clock says it was fetched", function()
 			local service = serviceWith(apiAnswering({ { 200, response({}, true) } }))
 
 			service:refreshBook(BOOK)
 
-			assert.are.same({ review_at_session_start = true }, store:getFetchMeta(BOOK))
+			assert.are.same({ fetched_at = clock, review_at_session_start = true }, store:getFetchMeta(BOOK))
 		end)
 
 		it("reads the due time as an epoch and each preview as seconds from the server's fetch time", function()
@@ -554,7 +554,7 @@ describe("FlashcardService", function()
 			assert.are.same({ 1 }, idsOf(service:autoShowCards(BOOK)))
 		end)
 
-		it("refreshes the book first when asked, and decides on what came back", function()
+		it("refreshes a book never fetched first when asked, and decides on what came back", function()
 			network.connected = true
 			local api = apiAnswering({ { 200, response({ card(1) }) } })
 
@@ -576,6 +576,7 @@ describe("FlashcardService", function()
 		it("skips the refresh within 8 hours of a review it opened", function()
 			network.connected = true
 			cachedWithSwitch(true)
+			clock = clock + 8 * HOUR
 			local api = apiAnswering()
 			local service = serviceWith(api)
 			service:markShown(BOOK)
@@ -583,6 +584,40 @@ describe("FlashcardService", function()
 			assert.is_nil(service:autoShowCards(BOOK, { refresh = true }))
 
 			assert.are.same({}, api.fetched)
+		end)
+
+		it("skips the refresh within 8 hours of the book's last fetch", function()
+			network.connected = true
+			cachedWithSwitch(true)
+			clock = clock + 8 * HOUR - 1
+			local api = apiAnswering()
+
+			local cards = serviceWith(api):autoShowCards(BOOK, { refresh = true })
+
+			assert.are.same({}, api.fetched)
+			assert.are.same({ 1 }, idsOf(cards))
+		end)
+
+		it("refreshes a book last fetched 8 hours ago or more", function()
+			network.connected = true
+			cachedWithSwitch(true)
+			clock = clock + 8 * HOUR
+			local api = apiAnswering({ { 200, response({ card(1) }) } })
+
+			serviceWith(api):autoShowCards(BOOK, { refresh = true })
+
+			assert.are.same({ BOOK }, api.fetched)
+		end)
+
+		it("refreshes once the clock has been set back before the last fetch", function()
+			network.connected = true
+			cachedWithSwitch(true)
+			clock = clock - DAY
+			local api = apiAnswering({ { 200, response({ card(1) }) } })
+
+			serviceWith(api):autoShowCards(BOOK, { refresh = true })
+
+			assert.are.same({ BOOK }, api.fetched)
 		end)
 
 		it("keeps each book's 8 hours apart", function()

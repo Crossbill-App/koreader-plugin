@@ -59,7 +59,7 @@ The chapter digest
 
 The flashcard review -- due cards at the start of a session, ratings back
     ├── FlashcardService - Uploads the review queue, caches a book's cards, decides what is due and when to open
-    ├── FlashcardStore   - Cards with each rating's interval, the review switch, the review queue and the last automatic open, in SQLite
+    ├── FlashcardStore   - Cards with each rating's interval, each book's fetch time and review switch, the review queue and the last automatic open, in SQLite
     ├── FlashcardOutcome - The four ratings, in button order, and the suspend
     ├── FlashcardFormat  - The popup's title, a card as HTML, button labels and intervals; no widgets
     └── FlashcardViewer  - The review popup, one card at a time; no spec, by design
@@ -149,11 +149,14 @@ to serve this plugin version travels out of them.
 
 **The flashcard review:**
 
-At book open, when the device is already online, `FlashcardService` uploads the
-queue and refreshes the book the same way; it never turns Wi-Fi on, and any
-failure leaves the cache. It runs on the UI thread, so its requests get 5 s to
-stall and 10 s in all rather than the sync's 15 s and 60 s, and it is skipped
-while the 8 hours below are running, since no review could open. The review
+At book open, `FlashcardService` uploads the queue and refreshes the book the
+same way, but only when the device is already online and, by the device clock,
+the book was neither fetched (by a sync or an earlier book open) nor reviewed
+by itself in the last 8 hours; a clock set back before either time holds
+nothing off. It never turns Wi-Fi on, and any failure leaves the cache. It runs
+on the UI thread, so its requests get 5 s to stall and 10 s in all rather than
+the sync's 15 s and 60 s. A sync is never held off: it always uploads and
+fetches. The review
 then opens by itself, a tick after the page paints, at book open or on waking
 from sleep, when the book's `review_at_session_start` is on, a card is new or
 due by the device clock, and no review opened by itself for that book in the

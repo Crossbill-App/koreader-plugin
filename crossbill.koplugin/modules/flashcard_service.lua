@@ -33,7 +33,7 @@ local FlashcardService = {}
 FlashcardService.__index = FlashcardService
 
 local MAX_ENTRIES_PER_UPLOAD = 1000
-local AUTO_SHOW_INTERVAL_SECONDS = 8 * 3600
+local RECENT_SECONDS = 8 * 3600
 -- The book-open refresh runs on the UI thread, so a server that hangs must not
 -- hold the page for the sync's 15 and 60 seconds.
 local REFRESH_BLOCK_TIMEOUT = 5
@@ -127,7 +127,10 @@ function FlashcardService:refreshBook(client_book_id)
 
 	if code == 404 then
 		log.dbg("No flashcards for this book on the server (404)")
-		return self.store:replaceBook(client_book_id, {}, { review_at_session_start = false })
+		return self.store:replaceBook(client_book_id, {}, {
+			fetched_at = self.now(),
+			review_at_session_start = false,
+		})
 	end
 
 	if code ~= 200 or type(data) ~= "table" then
@@ -137,6 +140,7 @@ function FlashcardService:refreshBook(client_book_id)
 
 	local fetched_at = Iso8601.toEpoch(data.fetched_at) or self.now()
 	return self.store:replaceBook(client_book_id, cardsFromResponse(data.flashcards, fetched_at), {
+		fetched_at = self.now(),
 		review_at_session_start = data.review_at_session_start == true,
 	})
 end
@@ -207,15 +211,25 @@ function FlashcardService:recordSuspend(client_book_id, flashcard_id)
 	return self:_queue(client_book_id, flashcard_id, FlashcardOutcome.SUSPEND)
 end
 
-function FlashcardService:_shownRecently(client_book_id)
-	local shown_at = self.store:getShownAt(client_book_id)
-	if not shown_at then
+function FlashcardService:_isRecent(since)
+	if not since then
 		return false
 	end
-	-- A clock set back before the last show must not hold the review off until
-	-- it catches up again.
-	local elapsed = self.now() - shown_at
-	return elapsed >= 0 and elapsed < AUTO_SHOW_INTERVAL_SECONDS
+	-- A clock set back before `since` must not hold anything off until it
+	-- catches up again.
+	local elapsed = self.now() - since
+	return elapsed >= 0 and elapsed < RECENT_SECONDS
+end
+
+function FlashcardService:_shownRecently(client_book_id)
+	return self:_isRecent(self.store:getShownAt(client_book_id))
+end
+
+-- The book-open refresh runs on the UI thread, and a recent sync or refresh
+-- already brought what it would.
+function FlashcardService:_fetchedRecently(client_book_id)
+	local meta = self.store:getFetchMeta(client_book_id)
+	return self:_isRecent(meta and meta.fetched_at)
 end
 
 --- The due cards when a review should open by itself, refreshing the book first if asked, else nil.
@@ -223,7 +237,7 @@ function FlashcardService:autoShowCards(client_book_id, opts)
 	if self:_shownRecently(client_book_id) then
 		return nil
 	end
-	if opts and opts.refresh then
+	if opts and opts.refresh and not self:_fetchedRecently(client_book_id) then
 		self:refreshIfOnline(client_book_id)
 	end
 	local meta = self.store:getFetchMeta(client_book_id)

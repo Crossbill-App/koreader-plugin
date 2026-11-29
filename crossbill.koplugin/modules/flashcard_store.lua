@@ -2,8 +2,8 @@
 Flashcard Store for Crossbill Sync
 
 The SQLite half of `modules/flashcard_service`: each book's cached flashcards in
-the server's order with each rating's interval, whether the book reviews at
-session start, the queue of ratings and suspends made on the device, and when
+the server's order with each rating's interval, when the device last fetched
+them and whether the book reviews at session start, the queue of ratings and suspends made on the device, and when
 a review last opened by itself for each book.
 
 The service takes this store as a dependency, so its spec runs against
@@ -38,6 +38,7 @@ CREATE TABLE IF NOT EXISTS flashcard (
 
 CREATE TABLE IF NOT EXISTS flashcard_fetch_meta (
     client_book_id          TEXT PRIMARY KEY,
+    fetched_at              INTEGER NOT NULL,
     review_at_session_start INTEGER NOT NULL
 );
 
@@ -71,8 +72,8 @@ INSERT INTO flashcard (
 
 local UPSERT_FETCH_META = [[
 INSERT OR REPLACE INTO flashcard_fetch_meta (
-    client_book_id, review_at_session_start
-) VALUES (?, ?)
+    client_book_id, fetched_at, review_at_session_start
+) VALUES (?, ?, ?)
 ]]
 
 local SELECT_BOOK_CARDS = [[
@@ -84,7 +85,7 @@ ORDER BY position ASC
 ]]
 
 local SELECT_FETCH_META = [[
-SELECT review_at_session_start
+SELECT fetched_at, review_at_session_start
 FROM flashcard_fetch_meta
 WHERE client_book_id = ?
 LIMIT 1
@@ -167,7 +168,7 @@ function FlashcardStore:replaceBook(client_book_id, cards, fetch_meta)
 		end
 		return db:exec(
 			UPSERT_FETCH_META,
-			SqliteStore.binds(client_book_id, fetch_meta.review_at_session_start and 1 or 0)
+			SqliteStore.binds(client_book_id, fetch_meta.fetched_at, fetch_meta.review_at_session_start and 1 or 0)
 		)
 	end)
 
@@ -201,10 +202,10 @@ function FlashcardStore:getBook(client_book_id)
 	return self.store:query(SELECT_BOOK_CARDS, SqliteStore.binds(client_book_id), cardFromRow) or {}
 end
 
---- Whether a book reviews at session start, nil if never fetched.
+--- When the device last fetched a book and whether it reviews at session start, nil if never fetched.
 function FlashcardStore:getFetchMeta(client_book_id)
 	local rows = self.store:query(SELECT_FETCH_META, SqliteStore.binds(client_book_id), function(row)
-		return { review_at_session_start = tonumber(row[1]) == 1 }
+		return { fetched_at = tonumber(row[1]), review_at_session_start = tonumber(row[2]) == 1 }
 	end)
 	return rows and rows[1] or nil
 end

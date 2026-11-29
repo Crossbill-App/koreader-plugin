@@ -65,7 +65,7 @@ function FakeFlashcardStore:getBook(client_book_id)
 end
 
 --- A book's fetch meta, nil if never fetched
--- @return table|nil { review_at_session_start }
+-- @return table|nil { fetched_at, review_at_session_start }
 function FakeFlashcardStore:getFetchMeta(client_book_id)
 	return copy(self.meta[client_book_id])
 end
