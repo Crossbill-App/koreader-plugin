@@ -13,6 +13,7 @@ Public API:
   DigestFormat.plainText(item) -> string
 ]]
 
+local HtmlText = require("modules/html_text")
 local _ = require("gettext")
 
 local DigestFormat = {}
@@ -34,19 +35,6 @@ local function stripMarkdown(text)
 	return result
 end
 
---- Escape HTML-special characters so raw content can't break the markup
--- Ampersand MUST be escaped first, otherwise the entities we introduce for
--- < and > would themselves get double-escaped.
--- @param text any The raw text (non-strings pass through tostring)
--- @return string HTML-safe text
-local function escapeHtml(text)
-	local result = tostring(text)
-	result = result:gsub("&", "&amp;")
-	result = result:gsub("<", "&lt;")
-	result = result:gsub(">", "&gt;")
-	return result
-end
-
 --- Convert a single line of inline markdown to HTML
 -- HTML-escapes first (so content is safe), then converts markdown markers to
 -- tags. Bold (**/__) is handled before italics (*) so the double markers are
@@ -54,7 +42,7 @@ end
 -- @param text any The raw text (non-strings pass through tostring)
 -- @return string HTML with inline markup applied
 local function inlineMarkdownToHtml(text)
-	local result = escapeHtml(text)
+	local result = HtmlText.escape(text)
 	result = result:gsub("%*%*(.-)%*%*", "<strong>%1</strong>")
 	result = result:gsub("__(.-)__", "<strong>%1</strong>")
 	result = result:gsub("%*(.-)%*", "<em>%1</em>")
@@ -94,7 +82,7 @@ function DigestFormat.html(item)
 	end
 
 	if item.keypoints and #item.keypoints > 0 then
-		table.insert(parts, "<h2>" .. escapeHtml(_("Key points")) .. "</h2>")
+		table.insert(parts, "<h2>" .. HtmlText.escape(_("Key points")) .. "</h2>")
 		local list = { "<ul>" }
 		for _idx, point in ipairs(item.keypoints) do
 			table.insert(list, "<li>" .. inlineMarkdownToHtml(point) .. "</li>")
@@ -104,7 +92,7 @@ function DigestFormat.html(item)
 	end
 
 	if item.questions and #item.questions > 0 then
-		table.insert(parts, "<h2>" .. escapeHtml(_("Questions to think about")) .. "</h2>")
+		table.insert(parts, "<h2>" .. HtmlText.escape(_("Questions to think about")) .. "</h2>")
 		local list = { "<ol>" }
 		for _idx, question in ipairs(item.questions) do
 			table.insert(list, "<li>" .. inlineMarkdownToHtml(question) .. "</li>")
@@ -114,7 +102,7 @@ function DigestFormat.html(item)
 	end
 
 	if #parts == 0 then
-		return "<p>" .. escapeHtml(_("No digest available for this chapter.")) .. "</p>"
+		return "<p>" .. HtmlText.escape(_("No digest available for this chapter.")) .. "</p>"
 	end
 
 	return table.concat(parts, "\n")

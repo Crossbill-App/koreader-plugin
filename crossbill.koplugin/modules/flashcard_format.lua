@@ -15,6 +15,7 @@ Public API:
   FlashcardFormat.SHOW_ANSWER, SUSPEND, NOTHING_DUE
 ]]
 
+local HtmlText = require("modules/html_text")
 local _ = require("gettext")
 
 local FlashcardFormat = {}
@@ -36,16 +37,8 @@ local MINUTE = 60
 local HOUR = 60 * MINUTE
 local DAY = 24 * HOUR
 
-local function escapeHtml(text)
-	local result = tostring(text)
-	result = result:gsub("&", "&amp;")
-	result = result:gsub("<", "&lt;")
-	result = result:gsub(">", "&gt;")
-	return result
-end
-
 local function paragraph(class, text)
-	local body = escapeHtml(text):gsub("\r?\n", "<br/>")
+	local body = HtmlText.escape(text):gsub("\r?\n", "<br/>")
 	return '<p class="' .. class .. '">' .. body .. "</p>"
 end
 

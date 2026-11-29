@@ -78,6 +78,8 @@ Shared by all of them
     ├── DeviceIdentity  - A stable id for this device, shared by sessions and highlights
     ├── BookIdentity    - The client book id and file hash, the only copy of either formula
     ├── TitleMatch      - How a chapter title is normalized before it is compared
+    ├── HtmlText        - Escapes plain text for the HTML the popups render
+    ├── JsonValue       - A nullable response field as a string or nil
     ├── Iso8601         - ISO 8601 timestamps to and from Unix time, in UTC by arithmetic
     ├── UpgradeRequired - Typed error: the server refuses this plugin version
     ├── AuthFailed      - Typed error: credentials the server would not accept
@@ -105,7 +107,8 @@ Shared by all of them
   reader's SQLite binding
 - KOReader's JSON decodes `null` to a sentinel that is not `nil`, and binding
   one in SQLite raises and rolls the transaction back, so every nullable field
-  of a response passes a type check before it is bound or used as a string
+  of a response passes a type check before it is bound or used as a string --
+  `JsonValue.asText` for a text field
 
 **Data flow:**
 

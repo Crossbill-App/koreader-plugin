@@ -23,6 +23,7 @@ Public API:
 ]]
 
 local Iso8601 = require("modules/iso8601")
+local JsonValue = require("modules/json_value")
 local Log = require("modules/log")
 local log = Log.forModule("FlashcardService")
 local Network = require("modules/network")
@@ -57,15 +58,6 @@ function FlashcardService:new(deps)
 	return instance
 end
 
--- KOReader's JSON decodes null to a sentinel that is not nil, and binding one
--- in SQLite raises, so every nullable field passes through a type check.
-local function asText(value)
-	if type(value) == "string" then
-		return value
-	end
-	return nil
-end
-
 local function previewEpochs(previews)
 	local epochs = {}
 	if type(previews) ~= "table" then
@@ -82,8 +74,8 @@ local function cardFromResponse(card)
 		return nil
 	end
 	local id = tonumber(card.id)
-	local question = asText(card.question)
-	local answer = asText(card.answer)
+	local question = JsonValue.asText(card.question)
+	local answer = JsonValue.asText(card.answer)
 	if not id or not question or not answer then
 		return nil
 	end
@@ -91,7 +83,7 @@ local function cardFromResponse(card)
 		id = id,
 		question = question,
 		answer = answer,
-		chapter_name = asText(card.chapter_name),
+		chapter_name = JsonValue.asText(card.chapter_name),
 		due_at = Iso8601.toEpoch(card.due),
 		previews = previewEpochs(card.previews),
 	}
