@@ -9,6 +9,7 @@ local WidgetContainer = require("ui/widget/container/widgetcontainer")
 local Dispatcher = require("dispatcher")
 local DataStorage = require("datastorage")
 local Trapper = require("ui/trapper")
+local UIManager = require("ui/uimanager")
 local T = require("ffi/util").template
 local _ = require("gettext")
 
@@ -24,6 +25,8 @@ local SessionTracker = require("modules/sessiontracker")
 local SessionStore = require("modules/session_store")
 local DigestCache = require("modules/digest_cache")
 local DigestService = require("modules/digest_service")
+local FlashcardStore = require("modules/flashcard_store")
+local FlashcardService = require("modules/flashcard_service")
 local HighlightImporter = require("modules/highlight_importer")
 local HighlightSnapshot = require("modules/highlight_snapshot")
 local HighlightSnapshotStore = require("modules/highlight_snapshot_store")
@@ -35,7 +38,7 @@ local UpdateCheck = require("modules/update/check")
 local UpdateInstaller = require("modules/update/installer")
 
 -- The plugin's own names for the things KOReader keys by: the menu entry, the
--- two gesture-bindable actions and the two events they dispatch. All of them
+-- gesture-bindable actions and the events they dispatch. All of them
 -- come from the plugin's name, so the side-by-side test build gets its own set
 -- rather than seizing the production plugin's; see modules/plugin_identity.lua.
 local MENU_KEY = PluginIdentity.namespace .. "_sync"
@@ -46,8 +49,10 @@ local ACTION_SYNC = PluginIdentity.namespace .. "_sync_current_book"
 -- error to tell the user why their gesture stopped working, so the old name
 -- stays. Only the title is user-visible.
 local ACTION_DIGEST = PluginIdentity.namespace .. "_show_chapter_summary"
+local ACTION_FLASHCARDS = PluginIdentity.namespace .. "_review_flashcards"
 local EVENT_SYNC = PluginIdentity.event_prefix .. "SyncCurrentBook"
 local EVENT_DIGEST = PluginIdentity.event_prefix .. "ShowChapterDigest"
+local EVENT_FLASHCARDS = PluginIdentity.event_prefix .. "ReviewFlashcards"
 
 local CrossbillSync = WidgetContainer:extend({
 	name = PluginIdentity.display_name,
@@ -56,7 +61,7 @@ local CrossbillSync = WidgetContainer:extend({
 
 --- Register gesture-bindable actions with KOReader's Dispatcher
 -- These show up in the gesture manager under "Sync current book with
--- Crossbill" and "Crossbill chapter digest".
+-- Crossbill", "Crossbill chapter digest" and "Crossbill flashcard review".
 function CrossbillSync:onDispatcherRegisterActions()
 	Dispatcher:registerAction(ACTION_SYNC, {
 		category = "none",
@@ -68,6 +73,12 @@ function CrossbillSync:onDispatcherRegisterActions()
 		category = "none",
 		event = EVENT_DIGEST,
 		title = T(_("%1 chapter digest"), PluginIdentity.display_name),
+		reader = true,
+	})
+	Dispatcher:registerAction(ACTION_FLASHCARDS, {
+		category = "none",
+		event = EVENT_FLASHCARDS,
+		title = T(_("%1 flashcard review"), PluginIdentity.display_name),
 		reader = true,
 	})
 end
@@ -105,6 +116,10 @@ function CrossbillSync:init()
 	self.digest_cache:init(DataStorage:getSettingsDir())
 	self.digest_service = DigestService:new(self.api_client, self.digest_cache)
 
+	self.flashcard_store = FlashcardStore:new()
+	self.flashcard_store:open(DataStorage:getSettingsDir())
+	self.flashcard_service = FlashcardService:new({ store = self.flashcard_store, api_client = self.api_client })
+
 	-- Initialize the importer that writes pulled highlights back to the book
 	self.highlight_importer = HighlightImporter:new()
 
@@ -118,6 +133,7 @@ function CrossbillSync:init()
 		session_tracker = self.session_tracker,
 		settings = self.settings,
 		digest_service = self.digest_service,
+		flashcard_service = self.flashcard_service,
 		highlight_importer = self.highlight_importer,
 		highlight_snapshot = self.highlight_snapshot,
 	})
@@ -134,6 +150,9 @@ function CrossbillSync:addToMainMenu(menu_items)
 		end,
 		on_show_digest = function()
 			self:showChapterDigest()
+		end,
+		on_review_flashcards = function()
+			self:reviewFlashcards()
 		end,
 		on_configure = function()
 			self:configureServer()
@@ -304,6 +323,93 @@ function CrossbillSync:showChapterDigest()
 	end)
 end
 
+--- The open book's client book id, nil when its metadata cannot be read.
+function CrossbillSync:_clientBookId()
+	local ok, book_data = pcall(function()
+		return BookMetadata:new(self.ui):extractBookData()
+	end)
+	if not ok or not book_data then
+		log.err("Failed to extract book metadata for the flashcards")
+		return nil
+	end
+	return book_data.client_book_id
+end
+
+--- Show the review popup over the cards; true when it opened.
+function CrossbillSync:_openFlashcardReview(client_book_id, cards)
+	self.flashcard_viewer = UI.showFlashcardReview({
+		cards = cards,
+		on_rate = function(card, rating)
+			self.flashcard_service:recordRating(client_book_id, card.id, rating)
+		end,
+		on_suspend = function(card)
+			self.flashcard_service:recordSuspend(client_book_id, card.id)
+		end,
+		close_callback = function(reviewed, finished)
+			self.flashcard_viewer = nil
+			if finished then
+				UI.showFlashcardsReviewed(reviewed)
+			end
+		end,
+	})
+	return self.flashcard_viewer ~= nil
+end
+
+--- Open the review of the book's due cards on demand, whatever the book's switch says.
+function CrossbillSync:reviewFlashcards()
+	if not self.flashcard_service or not self.ui.document or self.flashcard_viewer then
+		return
+	end
+
+	local client_book_id = self:_clientBookId()
+	if not client_book_id then
+		return
+	end
+
+	local cards = self.flashcard_service:dueCards(client_book_id)
+	if #cards == 0 then
+		UI.showNoFlashcardsDue()
+		return
+	end
+
+	-- Only a review that opened by itself starts the 8 hours; this one does not.
+	self:_openFlashcardReview(client_book_id, cards)
+end
+
+--- Open the review by itself when the book asks for one, after refreshing it first if asked.
+function CrossbillSync:_autoReviewFlashcards(refresh_first)
+	if not self.ui.document or self.flashcard_viewer then
+		return
+	end
+
+	local client_book_id = self:_clientBookId()
+	if not client_book_id then
+		return
+	end
+
+	if refresh_first then
+		self.flashcard_service:refreshIfOnline(client_book_id)
+	end
+
+	if self.flashcard_viewer or not self.flashcard_service:shouldAutoShow(client_book_id) then
+		return
+	end
+
+	if self:_openFlashcardReview(client_book_id, self.flashcard_service:dueCards(client_book_id)) then
+		self.flashcard_service:markShown(client_book_id)
+	end
+end
+
+-- Deferred so the reader paints the page before any request or popup.
+function CrossbillSync:_scheduleAutoReview(refresh_first)
+	if not self.flashcard_service then
+		return
+	end
+	UIManager:nextTick(function()
+		self:_autoReviewFlashcards(refresh_first)
+	end)
+end
+
 --- Check if session tracking is currently active
 -- @return boolean True if session tracking is enabled and tracker is available
 function CrossbillSync:isSessionTrackingActive()
@@ -447,6 +553,12 @@ CrossbillSync["on" .. EVENT_DIGEST] = function(self)
 	return true
 end
 
+--- Handle the "flashcard review" gesture action
+CrossbillSync["on" .. EVENT_FLASHCARDS] = function(self)
+	self:reviewFlashcards()
+	return true
+end
+
 -- Event handlers for session tracking and auto-sync
 
 --- Called when document is ready for reading
@@ -454,6 +566,7 @@ function CrossbillSync:onReaderReady()
 	if self:isSessionTrackingActive() then
 		self.session_tracker:startSession(self.ui.document, self.ui)
 	end
+	self:_scheduleAutoReview(true)
 	return false
 end
 
@@ -482,6 +595,7 @@ function CrossbillSync:onResume()
 	if self:isSessionTrackingActive() and self.ui.document then
 		self.session_tracker:startSession(self.ui.document, self.ui)
 	end
+	self:_scheduleAutoReview(false)
 	return false
 end
 
@@ -489,6 +603,9 @@ end
 function CrossbillSync:onCloseDocument()
 	if self:isSessionTrackingActive() then
 		self.session_tracker:endSession(self.ui.document, self.ui, "document_close")
+	end
+	if self.flashcard_viewer then
+		self.flashcard_viewer:onClose()
 	end
 	return false
 end
@@ -529,6 +646,9 @@ function CrossbillSync:onExit()
 	end
 	if self.highlight_snapshot then
 		self.highlight_snapshot:close()
+	end
+	if self.flashcard_store then
+		self.flashcard_store:close()
 	end
 	return false
 end

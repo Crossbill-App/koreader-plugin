@@ -2,8 +2,8 @@ local PluginIdentity = require("modules/plugin_identity")
 
 describe("PluginIdentity", function()
 	-- Everything below is pinned as a literal on purpose. These strings are on
-	-- readers' devices already -- as a settings key, three database filenames
-	-- and two gesture bindings -- and a derivation that changes any of them by a
+	-- readers' devices already -- as a settings key, four database filenames
+	-- and three gesture bindings -- and a derivation that changes any of them by a
 	-- byte loses that reader's configuration and history with no error to say
 	-- so. Asserting them against the derivation that produced them would agree
 	-- with any mistake; the literals are the fixed point.
@@ -20,6 +20,7 @@ describe("PluginIdentity", function()
 			assert.are.equal("crossbill_sessions.sqlite3", identity.namespace .. "_sessions.sqlite3")
 			assert.are.equal("crossbill_digests.sqlite3", identity.namespace .. "_digests.sqlite3")
 			assert.are.equal("crossbill_highlights.sqlite3", identity.namespace .. "_highlights.sqlite3")
+			assert.are.equal("crossbill_flashcards.sqlite3", identity.namespace .. "_flashcards.sqlite3")
 		end)
 
 		it("derives the dispatcher action ids readers' gestures are bound to", function()
@@ -27,12 +28,14 @@ describe("PluginIdentity", function()
 			-- Still "summary" rather than "digest": see the comment in
 			-- main.lua's onDispatcherRegisterActions.
 			assert.are.equal("crossbill_show_chapter_summary", identity.namespace .. "_show_chapter_summary")
+			assert.are.equal("crossbill_review_flashcards", identity.namespace .. "_review_flashcards")
 		end)
 
 		it("derives the event prefix the handlers are named after", function()
 			assert.are.equal("Crossbill", identity.event_prefix)
 			assert.are.equal("CrossbillSyncCurrentBook", identity.event_prefix .. "SyncCurrentBook")
 			assert.are.equal("CrossbillShowChapterDigest", identity.event_prefix .. "ShowChapterDigest")
+			assert.are.equal("CrossbillReviewFlashcards", identity.event_prefix .. "ReviewFlashcards")
 		end)
 	end)
 
