@@ -179,8 +179,8 @@ function FlashcardStore:replaceBook(client_book_id, cards, fetch_meta)
 	return replaced
 end
 
--- SQLite answers integers as int64 cdata, which neither compares with a Lua
--- number nor encodes as JSON, so every integer column goes through tonumber.
+-- SQLite answers integers as int64 cdata, a different table key from the same
+-- Lua number and no JSON value, so every integer column goes through tonumber.
 local function cardFromRow(row)
 	return {
 		id = tonumber(row[1]),
