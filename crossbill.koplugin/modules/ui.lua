@@ -15,6 +15,7 @@ local ConfirmBox = require("ui/widget/confirmbox")
 local Trapper = require("ui/trapper")
 local AuthFailed = require("modules/auth_failed")
 local DigestFormat = require("modules/digest_format")
+local FlashcardFormat = require("modules/flashcard_format")
 local PluginIdentity = require("modules/plugin_identity")
 local UpgradeRequired = require("modules/upgrade_required")
 local meta = require("_meta")
@@ -31,6 +32,14 @@ end)
 if not ok_viewer then
 	log.warn("digest HTML viewer unavailable: " .. tostring(DigestViewer))
 	DigestViewer = nil
+end
+
+local ok_flashcards, FlashcardViewer = pcall(function()
+	return require("modules/flashcard_viewer")
+end)
+if not ok_flashcards then
+	log.warn("flashcard viewer unavailable: " .. tostring(FlashcardViewer))
+	FlashcardViewer = nil
 end
 
 local UI = {}
@@ -232,6 +241,32 @@ function UI.showDigestError(err_kind, err)
 	end
 
 	UI.showMessage(message or DIGEST_ERROR_MESSAGES.no_cache, 4)
+end
+
+--- Open the flashcard review popup; returns the widget, or nil when this build cannot show one.
+function UI.showFlashcardReview(options)
+	if not FlashcardViewer then
+		return nil
+	end
+	local ok, viewer = pcall(function()
+		return FlashcardViewer:new(options)
+	end)
+	if not ok then
+		log.warn("flashcard viewer failed: " .. tostring(viewer))
+		return nil
+	end
+	UIManager:show(viewer)
+	return viewer
+end
+
+--- Tell the reader there is nothing to review in this book.
+function UI.showNoFlashcardsDue()
+	UI.showMessage(FlashcardFormat.NOTHING_DUE, 2)
+end
+
+--- Tell the reader how many cards the finished review went through.
+function UI.showFlashcardsReviewed(count)
+	UI.showMessage(FlashcardFormat.reviewedNotice(count), 2)
 end
 
 --- Show server configuration dialog
@@ -472,11 +507,12 @@ function UI.showUpdateCheckFailed()
 end
 
 --- Build the main menu structure for the plugin
--- Primary actions (sync, chapter digest) are top-level; everything else
+-- Primary actions (sync, chapter digest, flashcard review) are top-level; everything else
 -- lives under a Settings submenu.
 -- @param handlers table Callback handlers for menu actions
 --   - on_sync: function() Called when sync is triggered
 --   - on_show_digest: function() Called when the chapter digest is requested
+--   - on_review_flashcards: function() Called when the flashcard review is opened
 --   - on_configure: function() Called when configure is triggered
 --   - is_autosync_enabled: function() Returns autosync state
 --   - on_toggle_autosync: function() Called when autosync is toggled
@@ -500,6 +536,10 @@ function UI.buildMenuItems(handlers)
 			{
 				text = _("Chapter digest"),
 				callback = handlers.on_show_digest,
+			},
+			{
+				text = _("Review flashcards"),
+				callback = handlers.on_review_flashcards,
 			},
 			{
 				text = _("Settings"),
