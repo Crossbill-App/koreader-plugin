@@ -83,7 +83,6 @@ function FlashcardViewer:init()
 	self.position = 1
 	self.revealed = false
 	self.reviewed = 0
-	self.finished = false
 
 	if Device:hasKeys() then
 		self.key_events.Close = { { Device.input.group.Back } }
@@ -108,7 +107,6 @@ function FlashcardViewer:_answerWith(record)
 	record(self:_currentCard())
 	self.reviewed = self.reviewed + 1
 	if self.position >= #self.cards then
-		self.finished = true
 		self:onClose()
 		return
 	end
@@ -270,7 +268,7 @@ function FlashcardViewer:onClose()
 	self.closed = true
 	UIManager:close(self)
 	if self.close_callback then
-		self.close_callback(self.reviewed, self.finished)
+		self.close_callback(self.reviewed, self.reviewed == #self.cards)
 	end
 	return true
 end
