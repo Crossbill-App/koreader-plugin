@@ -319,6 +319,26 @@ describe("FlashcardService", function()
 			assert.are.same({ 1 }, idsOf(store:getBook(BOOK)))
 		end)
 
+		it("uploads the queue before it fetches the book", function()
+			network.connected = true
+			local steps = {}
+			local service = serviceWith({
+				uploadFlashcardReviews = function()
+					table.insert(steps, "upload")
+					return 200, { applied = 1, ignored = 0 }
+				end,
+				getBookFlashcards = function()
+					table.insert(steps, "fetch")
+					return 200, response({})
+				end,
+			})
+			service:recordRating(BOOK, 1, "good")
+
+			service:refreshIfOnline(BOOK)
+
+			assert.are.same({ "upload", "fetch" }, steps)
+		end)
+
 		it("bounds every request it makes by the short timeouts", function()
 			network.connected = true
 			local seen = {}
