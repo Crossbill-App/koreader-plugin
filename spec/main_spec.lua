@@ -18,6 +18,7 @@ local CrossbillSync = require("main")
 local UpdateCheck = require("modules/update/check")
 local UpdateInstaller = require("modules/update/installer")
 local UI = require("modules/ui")
+local BookMetadata = require("modules/book_metadata")
 package.loaded["modules/network"] = real_network
 local Dispatcher = require("dispatcher")
 
@@ -535,9 +536,7 @@ describe("CrossbillSync", function()
 			return pluginWith({
 				ui = { document = {} },
 				flashcard_service = flashcards,
-				_clientBookId = function()
-					return BOOK
-				end,
+				client_book_id = BOOK,
 			})
 		end
 
@@ -645,6 +644,55 @@ describe("CrossbillSync", function()
 				pluginWith({ ui = { document = {} } }):onReaderReady()
 
 				assert.are.same({}, ticks)
+			end)
+		end)
+
+		describe("the book it reviews", function()
+			before_each(function()
+				stub(BookMetadata, "extractBookData").returns({ client_book_id = BOOK })
+			end)
+
+			after_each(function()
+				BookMetadata.extractBookData:revert()
+			end)
+
+			local function readerReadingItsOwnId(flashcards)
+				return pluginWith({ ui = { document = {} }, flashcard_service = flashcards })
+			end
+
+			it("is read from the book's metadata once while it stays open", function()
+				local flashcards = flashcardsWith({ cards = CARDS, auto = true })
+				local plugin = readerReadingItsOwnId(flashcards)
+
+				plugin:reviewFlashcards()
+				opened[1].options.close_callback(0, false)
+				plugin:onResume()
+				runTicks()
+
+				assert.stub(BookMetadata.extractBookData).was_called(1)
+				assert.are.same({ { book = BOOK, refresh = false } }, flashcards.asked)
+			end)
+
+			it("is read again after the reader edited the book's metadata", function()
+				local plugin = readerReadingItsOwnId(flashcardsWith({ cards = CARDS }))
+				plugin:reviewFlashcards()
+				opened[1].options.close_callback(0, false)
+
+				plugin:onBookMetadataChanged()
+				plugin:reviewFlashcards()
+
+				assert.stub(BookMetadata.extractBookData).was_called(2)
+			end)
+
+			it("opens nothing when the metadata cannot be read", function()
+				BookMetadata.extractBookData:revert()
+				stub(BookMetadata, "extractBookData").invokes(function()
+					error("no doc_props")
+				end)
+
+				readerReadingItsOwnId(flashcardsWith({ cards = CARDS })):reviewFlashcards()
+
+				assert.are.same({}, opened)
 			end)
 		end)
 

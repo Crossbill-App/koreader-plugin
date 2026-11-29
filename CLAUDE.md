@@ -185,7 +185,7 @@ module rather than hashing anything themselves.
 
 ## KOReader Integration Points
 
-- Event handlers: `onReaderReady`, `onPageUpdate`, `onSuspend`, `onResume`, `onCloseDocument`, `onExit`
+- Event handlers: `onReaderReady`, `onPageUpdate`, `onSuspend`, `onResume`, `onBookMetadataChanged`, `onCloseDocument`, `onExit`
 - Menu registration: `addToMainMenu` via `self.ui.menu:registerToMainMenu(self)`
 - Settings storage: `G_reader_settings` global
 - Document access: `self.ui.document`, `self.ui.annotation`, `self.ui.toc`

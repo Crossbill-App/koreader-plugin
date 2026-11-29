@@ -294,16 +294,12 @@ function CrossbillSync:showChapterDigest()
 		return
 	end
 
-	local ok, book_data = pcall(function()
-		return BookMetadata:new(self.ui):extractBookData()
-	end)
-	if not ok or not book_data or not book_data.client_book_id then
-		log.err("Failed to extract book metadata for the digest")
+	local client_book_id = self:_bookId()
+	if not client_book_id then
 		UI.showDigestError("no_cache")
 		return
 	end
 
-	local client_book_id = book_data.client_book_id
 	local item, err_kind, err = self.digest_service:getForCurrentChapter(self.ui, client_book_id)
 
 	-- Anything other than a missing cache can be shown immediately (no network
@@ -323,16 +319,29 @@ function CrossbillSync:showChapterDigest()
 	end)
 end
 
---- The open book's client book id, nil when its metadata cannot be read.
-function CrossbillSync:_clientBookId()
+-- Each open document gets its own plugin instance, so only a metadata edit can
+-- change the id; onBookMetadataChanged drops it.
+function CrossbillSync:_bookId()
+	if self.client_book_id then
+		return self.client_book_id
+	end
 	local ok, book_data = pcall(function()
 		return BookMetadata:new(self.ui):extractBookData()
 	end)
-	if not ok or not book_data then
-		log.err("Failed to extract book metadata for the flashcards")
+	if not ok or not book_data or not book_data.client_book_id then
+		log.err("Failed to extract book metadata:", tostring(book_data))
 		return nil
 	end
-	return book_data.client_book_id
+	self.client_book_id = book_data.client_book_id
+	return self.client_book_id
+end
+
+--- The open book's client book id when a review can open over it, else nil.
+function CrossbillSync:_reviewableBookId()
+	if not self.flashcard_service or not self.ui.document or self.flashcard_viewer then
+		return nil
+	end
+	return self:_bookId()
 end
 
 --- Show the review popup over the cards; true when it opened.
@@ -357,11 +366,7 @@ end
 
 --- Open the review of the book's due cards on demand, whatever the book's switch says.
 function CrossbillSync:reviewFlashcards()
-	if not self.flashcard_service or not self.ui.document or self.flashcard_viewer then
-		return
-	end
-
-	local client_book_id = self:_clientBookId()
+	local client_book_id = self:_reviewableBookId()
 	if not client_book_id then
 		return
 	end
@@ -378,11 +383,7 @@ end
 
 --- Open the review by itself when the book asks for one, after refreshing it first if asked.
 function CrossbillSync:_autoReviewFlashcards(refresh_first)
-	if not self.ui.document or self.flashcard_viewer then
-		return
-	end
-
-	local client_book_id = self:_clientBookId()
+	local client_book_id = self:_reviewableBookId()
 	if not client_book_id then
 		return
 	end
@@ -589,6 +590,12 @@ function CrossbillSync:onResume()
 		self.session_tracker:startSession(self.ui.document, self.ui)
 	end
 	self:_scheduleAutoReview(false)
+	return false
+end
+
+--- Called when the reader edits the book's title, authors or other metadata
+function CrossbillSync:onBookMetadataChanged()
+	self.client_book_id = nil
 	return false
 end
 
