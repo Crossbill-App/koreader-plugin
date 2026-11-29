@@ -307,6 +307,27 @@ describe("FlashcardService", function()
 			assert.are.same({ 1 }, idsOf(store:getBook(BOOK)))
 		end)
 
+		it("bounds every request it makes by the short timeouts", function()
+			network.connected = true
+			local seen = {}
+			local service = serviceWith({
+				uploadFlashcardReviews = function()
+					table.insert(seen, network.timeouts)
+					return 200, { applied = 1, ignored = 0 }
+				end,
+				getBookFlashcards = function()
+					table.insert(seen, network.timeouts)
+					return 200, response({})
+				end,
+			})
+			service:recordRating(BOOK, 1, "good")
+
+			service:refreshIfOnline(BOOK)
+
+			assert.are.same({ { block = 5, total = 10 }, { block = 5, total = 10 } }, seen)
+			assert.is_nil(network.timeouts)
+		end)
+
 		it("swallows whatever the refresh raised and keeps the cache", function()
 			network.connected = true
 			store:replaceBook(BOOK, { { id = 9, question = "q", answer = "a", previews = {} } }, {
