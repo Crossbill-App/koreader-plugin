@@ -104,12 +104,8 @@ end
 
 function FlashcardService:_uploadChunk(entries)
 	local code, _, err = self.api_client:uploadFlashcardReviews(entries)
-	if code == 404 then
-		log.info("The server has no flashcard review endpoint yet; keeping", #entries, "entries queued")
-		return false
-	end
 	if code ~= 200 then
-		log.warn("Flashcard review upload failed:", err or tostring(code))
+		log.warn("Flashcard review upload answered", tostring(code), "- keeping", #entries, "entries queued", err)
 		return false
 	end
 	return self.store:markUploadedThrough(entries[#entries].seq)
