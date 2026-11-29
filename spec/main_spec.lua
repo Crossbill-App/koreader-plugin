@@ -503,7 +503,8 @@ describe("CrossbillSync", function()
 		end)
 
 		--- Build a flashcard service stand-in recording what it was asked
-		-- @param opts table|nil cards (the due cards) and auto (whether autoShowCards hands them over)
+		-- @param opts table|nil cards (the due cards), auto (whether autoShowCards hands them over)
+		--   and recent (shownRecently)
 		local function flashcardsWith(opts)
 			opts = opts or {}
 			return {
@@ -512,6 +513,9 @@ describe("CrossbillSync", function()
 				recorded = {},
 				dueCards = function()
 					return opts.cards or {}
+				end,
+				shownRecently = function()
+					return opts.recent == true
 				end,
 				autoShowCards = function()
 					if opts.auto then
@@ -610,6 +614,15 @@ describe("CrossbillSync", function()
 				runTicks()
 				assert.are.same({ BOOK }, flashcards.refreshed)
 				assert.are.equal(1, #opened)
+			end)
+
+			it("skips the refresh at book open within 8 hours of the last one it opened", function()
+				local flashcards = flashcardsWith({ cards = CARDS, recent = true })
+
+				readerWith(flashcards):onReaderReady()
+				runTicks()
+
+				assert.are.same({}, flashcards.refreshed)
 			end)
 
 			it("starts the 8 hours when it opens", function()

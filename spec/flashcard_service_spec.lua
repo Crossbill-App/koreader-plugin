@@ -486,6 +486,17 @@ describe("FlashcardService", function()
 			assert.are.same({ 1 }, idsOf(service:autoShowCards(BOOK)))
 		end)
 
+		it("says when the 8 hours are running", function()
+			local service = serviceWith(apiAnswering())
+			assert.is_false(service:shownRecently(BOOK))
+
+			service:markShown(BOOK)
+			assert.is_true(service:shownRecently(BOOK))
+
+			clock = clock + 8 * HOUR
+			assert.is_false(service:shownRecently(BOOK))
+		end)
+
 		it("keeps each book's 8 hours apart", function()
 			cachedWithSwitch(true)
 			local service = serviceWith(apiAnswering())
