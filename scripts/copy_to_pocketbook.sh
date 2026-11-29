@@ -10,9 +10,9 @@
 #   all         Install both (default)
 #
 # The test build is a copy of the production plugin with its name changed in
-# _meta.lua. Everything else that has to differ -- the settings key, the three
-# database filenames, the menu key, the two dispatcher action ids, the two
-# events and the labels a reader sees -- is derived from that name by
+# _meta.lua. Everything else that has to differ -- the settings key, the
+# database filenames, the menu key, the dispatcher action ids, the events and
+# the labels a reader sees -- is derived from that name by
 # modules/plugin_identity.lua, so renaming the plugin renames all of it. Only
 # two things cannot be derived and are still done here: the modules/ directory
 # and the copy of _meta the plugin requires, both of which are renamed because
