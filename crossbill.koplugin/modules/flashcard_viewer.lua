@@ -230,10 +230,15 @@ end
 -- The old HTML body holds a MuPDF document that dropping the widget does not
 -- release; the rest of the old tree is plain Lua and goes to the collector.
 function FlashcardViewer:_rebuild()
+	local old_dimen = self.frame.dimen
+	local offset = self.movable and self.movable:getMovedOffset()
 	self.scroll_widget:free()
 	self:_build()
+	if offset then
+		self.movable:setMovedOffset(offset)
+	end
 	UIManager:setDirty(self, function()
-		return "partial", self.frame.dimen
+		return "partial", Geom.boundingBox({ self.frame.dimen, old_dimen })
 	end)
 end
 
