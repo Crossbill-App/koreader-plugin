@@ -49,18 +49,21 @@ function FlashcardService:new(deps)
 	return instance
 end
 
-local function previewEpochs(previews)
-	local epochs = {}
+local function intervalsFrom(previews, fetched_at)
+	local intervals = {}
 	if type(previews) ~= "table" then
-		return epochs
+		return intervals
 	end
 	for _, rating in ipairs(RATINGS) do
-		epochs[rating] = Iso8601.toEpoch(previews[rating])
+		local preview = Iso8601.toEpoch(previews[rating])
+		if preview then
+			intervals[rating] = preview - fetched_at
+		end
 	end
-	return epochs
+	return intervals
 end
 
-local function cardFromResponse(card)
+local function cardFromResponse(card, fetched_at)
 	if type(card) ~= "table" then
 		return nil
 	end
@@ -76,17 +79,17 @@ local function cardFromResponse(card)
 		answer = answer,
 		chapter_name = JsonValue.asText(card.chapter_name),
 		due_at = Iso8601.toEpoch(card.due),
-		previews = previewEpochs(card.previews),
+		intervals = intervalsFrom(card.previews, fetched_at),
 	}
 end
 
-local function cardsFromResponse(flashcards)
+local function cardsFromResponse(flashcards, fetched_at)
 	local cards = {}
 	if type(flashcards) ~= "table" then
 		return cards
 	end
 	for _, flashcard in ipairs(flashcards) do
-		local card = cardFromResponse(flashcard)
+		local card = cardFromResponse(flashcard, fetched_at)
 		if card then
 			table.insert(cards, card)
 		else
@@ -126,10 +129,7 @@ function FlashcardService:refreshBook(client_book_id)
 
 	if code == 404 then
 		log.dbg("No flashcards for this book on the server (404)")
-		return self.store:replaceBook(client_book_id, {}, {
-			fetched_at = self.now(),
-			review_at_session_start = false,
-		})
+		return self.store:replaceBook(client_book_id, {}, { review_at_session_start = false })
 	end
 
 	if code ~= 200 or type(data) ~= "table" then
@@ -137,8 +137,8 @@ function FlashcardService:refreshBook(client_book_id)
 		return false
 	end
 
-	return self.store:replaceBook(client_book_id, cardsFromResponse(data.flashcards), {
-		fetched_at = Iso8601.toEpoch(data.fetched_at) or self.now(),
+	local fetched_at = Iso8601.toEpoch(data.fetched_at) or self.now()
+	return self.store:replaceBook(client_book_id, cardsFromResponse(data.flashcards, fetched_at), {
 		review_at_session_start = data.review_at_session_start == true,
 	})
 end
@@ -166,27 +166,13 @@ local function isDue(card, now)
 	return card.due_at == nil or card.due_at <= now
 end
 
-local function intervalsFrom(previews, fetched_at)
-	local intervals = {}
-	for _, rating in ipairs(RATINGS) do
-		if previews[rating] and fetched_at then
-			intervals[rating] = previews[rating] - fetched_at
-		end
-	end
-	return intervals
-end
-
 --- The book's new or due cards not reviewed here, in the server's order, each with `intervals` in seconds.
 function FlashcardService:dueCards(client_book_id)
 	local now = self.now()
-	local meta = self.store:getFetchMeta(client_book_id)
-	local fetched_at = meta and meta.fetched_at
 	local reviewed = self.store:reviewedCardIds(client_book_id)
-
 	local due = {}
 	for _, card in ipairs(self.store:getBook(client_book_id)) do
 		if not reviewed[card.id] and isDue(card, now) then
-			card.intervals = intervalsFrom(card.previews or {}, fetched_at)
 			table.insert(due, card)
 		end
 	end

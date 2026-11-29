@@ -2,7 +2,7 @@
 Flashcard Store for Crossbill Sync
 
 The SQLite half of `modules/flashcard_service`: each book's cached flashcards in
-the server's order, when they were fetched and whether the book reviews at
+the server's order with each rating's interval, whether the book reviews at
 session start, the queue of ratings and suspends made on the device, and when
 a review last opened by itself for each book.
 
@@ -29,16 +29,15 @@ CREATE TABLE IF NOT EXISTS flashcard (
     answer         TEXT NOT NULL,
     chapter_name   TEXT,
     due_at         INTEGER,
-    again_at       INTEGER,
-    hard_at        INTEGER,
-    good_at        INTEGER,
-    easy_at        INTEGER,
+    again_seconds  INTEGER,
+    hard_seconds   INTEGER,
+    good_seconds   INTEGER,
+    easy_seconds   INTEGER,
     PRIMARY KEY (client_book_id, position)
 );
 
 CREATE TABLE IF NOT EXISTS flashcard_fetch_meta (
     client_book_id          TEXT PRIMARY KEY,
-    fetched_at              INTEGER NOT NULL,
     review_at_session_start INTEGER NOT NULL
 );
 
@@ -66,26 +65,26 @@ local DELETE_BOOK_UPLOADED_ENTRIES = "DELETE FROM flashcard_review_queue WHERE c
 local INSERT_CARD = [[
 INSERT INTO flashcard (
     client_book_id, position, flashcard_id, question, answer, chapter_name,
-    due_at, again_at, hard_at, good_at, easy_at
+    due_at, again_seconds, hard_seconds, good_seconds, easy_seconds
 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ]]
 
 local UPSERT_FETCH_META = [[
 INSERT OR REPLACE INTO flashcard_fetch_meta (
-    client_book_id, fetched_at, review_at_session_start
-) VALUES (?, ?, ?)
+    client_book_id, review_at_session_start
+) VALUES (?, ?)
 ]]
 
 local SELECT_BOOK_CARDS = [[
 SELECT flashcard_id, question, answer, chapter_name,
-       due_at, again_at, hard_at, good_at, easy_at
+       due_at, again_seconds, hard_seconds, good_seconds, easy_seconds
 FROM flashcard
 WHERE client_book_id = ?
 ORDER BY position ASC
 ]]
 
 local SELECT_FETCH_META = [[
-SELECT fetched_at, review_at_session_start
+SELECT review_at_session_start
 FROM flashcard_fetch_meta
 WHERE client_book_id = ?
 LIMIT 1
@@ -133,7 +132,7 @@ function FlashcardStore:close()
 end
 
 local function insertCard(db, client_book_id, position, card)
-	local previews = card.previews or {}
+	local intervals = card.intervals or {}
 	return db:exec(
 		INSERT_CARD,
 		SqliteStore.binds(
@@ -144,10 +143,10 @@ local function insertCard(db, client_book_id, position, card)
 			card.answer,
 			card.chapter_name,
 			card.due_at,
-			previews.again,
-			previews.hard,
-			previews.good,
-			previews.easy
+			intervals.again,
+			intervals.hard,
+			intervals.good,
+			intervals.easy
 		)
 	)
 end
@@ -168,7 +167,7 @@ function FlashcardStore:replaceBook(client_book_id, cards, fetch_meta)
 		end
 		return db:exec(
 			UPSERT_FETCH_META,
-			SqliteStore.binds(client_book_id, fetch_meta.fetched_at, fetch_meta.review_at_session_start and 1 or 0)
+			SqliteStore.binds(client_book_id, fetch_meta.review_at_session_start and 1 or 0)
 		)
 	end)
 
@@ -188,7 +187,7 @@ local function cardFromRow(row)
 		answer = row[3],
 		chapter_name = row[4],
 		due_at = tonumber(row[5]),
-		previews = {
+		intervals = {
 			again = tonumber(row[6]),
 			hard = tonumber(row[7]),
 			good = tonumber(row[8]),
@@ -202,10 +201,10 @@ function FlashcardStore:getBook(client_book_id)
 	return self.store:query(SELECT_BOOK_CARDS, SqliteStore.binds(client_book_id), cardFromRow) or {}
 end
 
---- When a book was last fetched and whether it reviews at session start, nil if never fetched.
+--- Whether a book reviews at session start, nil if never fetched.
 function FlashcardStore:getFetchMeta(client_book_id)
 	local rows = self.store:query(SELECT_FETCH_META, SqliteStore.binds(client_book_id), function(row)
-		return { fetched_at = tonumber(row[1]), review_at_session_start = tonumber(row[2]) == 1 }
+		return { review_at_session_start = tonumber(row[1]) == 1 }
 	end)
 	return rows and rows[1] or nil
 end

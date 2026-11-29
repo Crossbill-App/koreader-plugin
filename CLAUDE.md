@@ -59,7 +59,7 @@ The chapter digest
 
 The flashcard review -- due cards at the start of a session, ratings back
     ├── FlashcardService - Uploads the review queue, caches a book's cards, decides what is due and when to open
-    ├── FlashcardStore   - Cards, fetch meta, the review queue and the last automatic open, in SQLite
+    ├── FlashcardStore   - Cards with each rating's interval, the review switch, the review queue and the last automatic open, in SQLite
     ├── FlashcardOutcome - The four ratings, in button order, and the suspend
     ├── FlashcardFormat  - The popup's title, a card as HTML, button labels and intervals; no widgets
     └── FlashcardViewer  - The review popup, one card at a time; no spec, by design
@@ -135,7 +135,9 @@ push and a pull:
    device after the sync unless the hidden setting `prune_synced_page_views` is on
 6. `FlashcardService` uploads the ratings and suspends queued on the device,
    from every book and in chunks of 1000, then replaces this book's cached
-   flashcards in `FlashcardStore` (`crossbill_flashcards.sqlite3`). An uploaded
+   flashcards in `FlashcardStore` (`crossbill_flashcards.sqlite3`), each with
+   its four rating intervals in seconds, measured from the server's fetch time
+   so the device clock does not skew them. An uploaded
    entry keeps hiding its card until that replacement deletes it, since only
    the server can reschedule a card; a pending entry is never deleted by it
 7. `DigestService` refreshes the book's chapter digests into `DigestCache`,

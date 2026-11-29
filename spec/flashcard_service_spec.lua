@@ -120,15 +120,15 @@ describe("FlashcardService", function()
 			assert.are.same({ 3, 1, 2 }, idsOf(store:getBook(BOOK)))
 		end)
 
-		it("keeps the server's fetch time and the book's review switch", function()
+		it("keeps the book's review switch", function()
 			local service = serviceWith(apiAnswering({ { 200, response({}, true) } }))
 
 			service:refreshBook(BOOK)
 
-			assert.are.same({ fetched_at = FETCHED_AT_EPOCH, review_at_session_start = true }, store:getFetchMeta(BOOK))
+			assert.are.same({ review_at_session_start = true }, store:getFetchMeta(BOOK))
 		end)
 
-		it("reads due and preview times as epochs", function()
+		it("reads the due time as an epoch and each preview as seconds from the server's fetch time", function()
 			local service =
 				serviceWith(apiAnswering({ { 200, response({ card(1, "2026-11-29T21:04:00.250000+00:00") }) } }))
 
@@ -136,7 +136,7 @@ describe("FlashcardService", function()
 
 			local cached = store:getBook(BOOK)[1]
 			assert.are.equal(FETCHED_AT_EPOCH - 8 * HOUR - 56 * 60, cached.due_at)
-			assert.are.equal(FETCHED_AT_EPOCH + 2 * DAY, cached.previews.good)
+			assert.are.same({ again = 8 * HOUR, hard = DAY, good = 2 * DAY, easy = 4 * DAY }, cached.intervals)
 		end)
 
 		it("reads a JSON null due and chapter name as absent", function()
@@ -151,14 +151,14 @@ describe("FlashcardService", function()
 			assert.is_nil(cached.chapter_name)
 		end)
 
-		it("falls back to the device clock for a JSON null fetch time", function()
-			local fetched = response({})
+		it("measures the previews from the device clock for a JSON null fetch time", function()
+			local fetched = response({ card(1) })
 			fetched.fetched_at = JSON_NULL
 			local service = serviceWith(apiAnswering({ { 200, fetched } }))
 
 			assert.is_true(service:refreshBook(BOOK))
 
-			assert.are.equal(clock, store:getFetchMeta(BOOK).fetched_at)
+			assert.are.equal(FETCHED_AT_EPOCH + 8 * HOUR - clock, store:getBook(BOOK)[1].intervals.again)
 		end)
 
 		it("reads a JSON null review switch as off", function()
@@ -179,12 +179,12 @@ describe("FlashcardService", function()
 			assert.are.same({}, store:getBook(BOOK))
 		end)
 
-		it("reads JSON null previews as none", function()
+		it("reads JSON null previews as no intervals", function()
 			local service = serviceWith(apiAnswering({ { 200, response({ card(1, nil, { previews = JSON_NULL }) }) } }))
 
 			assert.is_true(service:refreshBook(BOOK))
 
-			assert.are.same({}, store:getBook(BOOK)[1].previews)
+			assert.are.same({}, store:getBook(BOOK)[1].intervals)
 		end)
 
 		it("reads one JSON null preview as absent and keeps the others", function()
@@ -195,9 +195,9 @@ describe("FlashcardService", function()
 
 			assert.is_true(service:refreshBook(BOOK))
 
-			local cached = store:getBook(BOOK)[1].previews
+			local cached = store:getBook(BOOK)[1].intervals
 			assert.is_nil(cached.good)
-			assert.are.equal(FETCHED_AT_EPOCH + DAY, cached.hard)
+			assert.are.equal(DAY, cached.hard)
 		end)
 
 		it("skips a card with no id, question or answer and keeps the rest", function()
@@ -211,8 +211,7 @@ describe("FlashcardService", function()
 		end)
 
 		it("caches an unknown book, or a server without the endpoint, as no cards with the switch off", function()
-			store:replaceBook(BOOK, { { id = 9, question = "q", answer = "a", previews = {} } }, {
-				fetched_at = 1,
+			store:replaceBook(BOOK, { { id = 9, question = "q", answer = "a", intervals = {} } }, {
 				review_at_session_start = true,
 			})
 			local service = serviceWith(apiAnswering({ { 404, nil, nil } }))
@@ -224,8 +223,7 @@ describe("FlashcardService", function()
 		end)
 
 		it("leaves the cache alone when the fetch fails", function()
-			store:replaceBook(BOOK, { { id = 9, question = "q", answer = "a", previews = {} } }, {
-				fetched_at = 1,
+			store:replaceBook(BOOK, { { id = 9, question = "q", answer = "a", intervals = {} } }, {
 				review_at_session_start = true,
 			})
 			local service = serviceWith(apiAnswering({ { 500, nil, "Fetch failed: 500" } }))
@@ -408,8 +406,7 @@ describe("FlashcardService", function()
 
 		it("swallows whatever the refresh raised and keeps the cache", function()
 			network.connected = true
-			store:replaceBook(BOOK, { { id = 9, question = "q", answer = "a", previews = {} } }, {
-				fetched_at = 1,
+			store:replaceBook(BOOK, { { id = 9, question = "q", answer = "a", intervals = {} } }, {
 				review_at_session_start = true,
 			})
 			local service = serviceWith({
