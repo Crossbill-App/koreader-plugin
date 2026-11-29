@@ -148,20 +148,15 @@ function FakeNetwork:new(options)
 		return fake.connected == true
 	end
 
-	local function restoreTimeouts(saved, ok, ...)
-		fake.timeouts = saved
-		if not ok then
-			error((...), 0)
-		end
-		return ...
-	end
-
-	--- Run the work, with `timeouts` saying what it was bounded by while it runs
-	-- @return ... What the work returned
+	--- Run the work, with `timeouts` saying what it was bounded by while it runs.
 	function fake.withTimeouts(block_timeout, total_timeout, fn)
-		local saved = fake.timeouts
 		fake.timeouts = { block = block_timeout, total = total_timeout }
-		return restoreTimeouts(saved, pcall(fn))
+		local ok, result = pcall(fn)
+		fake.timeouts = nil
+		if not ok then
+			error(result, 0)
+		end
+		return result
 	end
 
 	--- Forget the requests made, the queued answers and the WiFi
