@@ -554,15 +554,35 @@ describe("FlashcardService", function()
 			assert.are.same({ 1 }, idsOf(service:autoShowCards(BOOK)))
 		end)
 
-		it("says when the 8 hours are running", function()
-			local service = serviceWith(apiAnswering())
-			assert.is_false(service:shownRecently(BOOK))
+		it("refreshes the book first when asked, and decides on what came back", function()
+			network.connected = true
+			local api = apiAnswering({ { 200, response({ card(1) }) } })
 
+			assert.are.same({ 1 }, idsOf(serviceWith(api):autoShowCards(BOOK, { refresh = true })))
+
+			assert.are.same({ BOOK }, api.fetched)
+		end)
+
+		it("decides from the cache alone when not asked to refresh", function()
+			network.connected = true
+			cachedWithSwitch(true)
+			local api = apiAnswering()
+
+			assert.are.same({ 1 }, idsOf(serviceWith(api):autoShowCards(BOOK)))
+
+			assert.are.same({}, api.fetched)
+		end)
+
+		it("skips the refresh within 8 hours of a review it opened", function()
+			network.connected = true
+			cachedWithSwitch(true)
+			local api = apiAnswering()
+			local service = serviceWith(api)
 			service:markShown(BOOK)
-			assert.is_true(service:shownRecently(BOOK))
 
-			clock = clock + 8 * HOUR
-			assert.is_false(service:shownRecently(BOOK))
+			assert.is_nil(service:autoShowCards(BOOK, { refresh = true }))
+
+			assert.are.same({}, api.fetched)
 		end)
 
 		it("keeps each book's 8 hours apart", function()

@@ -502,30 +502,22 @@ describe("CrossbillSync", function()
 			UIManager.nextTick:revert()
 		end)
 
-		--- Build a flashcard service stand-in recording what it was asked
-		-- @param opts table|nil cards (the due cards), auto (whether autoShowCards hands them over)
-		--   and recent (shownRecently)
 		local function flashcardsWith(opts)
 			opts = opts or {}
+			local cards = opts.cards or {}
 			return {
-				refreshed = {},
+				asked = {},
 				shown = 0,
 				recorded = {},
 				dueCards = function()
-					return opts.cards or {}
+					return cards
 				end,
-				shownRecently = function()
-					return opts.recent == true
-				end,
-				autoShowCards = function()
-					if opts.auto then
-						return opts.cards
+				autoShowCards = function(self, client_book_id, auto_opts)
+					table.insert(self.asked, { book = client_book_id, refresh = auto_opts.refresh })
+					if opts.auto and #cards > 0 then
+						return cards
 					end
 					return nil
-				end,
-				refreshIfOnline = function(self, client_book_id)
-					table.insert(self.refreshed, client_book_id)
-					return true
 				end,
 				markShown = function(self)
 					self.shown = self.shown + 1
@@ -603,45 +595,28 @@ describe("CrossbillSync", function()
 		end)
 
 		describe("opened by itself", function()
-			it("waits for the reader to paint, then refreshes the book before deciding", function()
+			it("waits for the reader to paint, then asks for the cards with a refresh first", function()
 				local flashcards = flashcardsWith({ cards = CARDS, auto = true })
 				local plugin = readerWith(flashcards)
 
 				plugin:onReaderReady()
-				assert.are.same({}, flashcards.refreshed)
+				assert.are.same({}, flashcards.asked)
 				assert.are.same({}, opened)
 
 				runTicks()
-				assert.are.same({ BOOK }, flashcards.refreshed)
+				assert.are.same({ { book = BOOK, refresh = true } }, flashcards.asked)
 				assert.are.equal(1, #opened)
 			end)
 
-			it("skips the refresh at book open within 8 hours of the last one it opened", function()
-				local flashcards = flashcardsWith({ cards = CARDS, recent = true })
-
-				readerWith(flashcards):onReaderReady()
-				runTicks()
-
-				assert.are.same({}, flashcards.refreshed)
-			end)
-
-			it("starts the 8 hours when it opens", function()
+			it("opens on waking from sleep from the cache alone, and starts the 8 hours", function()
 				local flashcards = flashcardsWith({ cards = CARDS, auto = true })
 
 				readerWith(flashcards):onResume()
 				runTicks()
 
+				assert.are.same({ { book = BOOK, refresh = false } }, flashcards.asked)
+				assert.are.equal(1, #opened)
 				assert.are.equal(1, flashcards.shown)
-			end)
-
-			it("opens on waking from sleep from the cache alone", function()
-				local flashcards = flashcardsWith({ cards = CARDS, auto = true })
-
-				readerWith(flashcards):onResume()
-				runTicks()
-
-				assert.are.same({}, flashcards.refreshed)
-				assert.are.equal(1, #opened)
 			end)
 
 			it("stays shut when the book does not ask for a review", function()

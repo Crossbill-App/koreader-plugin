@@ -387,12 +387,7 @@ function CrossbillSync:_autoReviewFlashcards(refresh_first)
 		return
 	end
 
-	-- Within the 8 hours nothing can open, so the refresh would only cost time.
-	if refresh_first and not self.flashcard_service:shownRecently(client_book_id) then
-		self.flashcard_service:refreshIfOnline(client_book_id)
-	end
-
-	local cards = self.flashcard_service:autoShowCards(client_book_id)
+	local cards = self.flashcard_service:autoShowCards(client_book_id, { refresh = refresh_first })
 	if cards and self:_openFlashcardReview(client_book_id, cards) then
 		self.flashcard_service:markShown(client_book_id)
 	end
