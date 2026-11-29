@@ -391,11 +391,8 @@ function CrossbillSync:_autoReviewFlashcards(refresh_first)
 		self.flashcard_service:refreshIfOnline(client_book_id)
 	end
 
-	if self.flashcard_viewer or not self.flashcard_service:shouldAutoShow(client_book_id) then
-		return
-	end
-
-	if self:_openFlashcardReview(client_book_id, self.flashcard_service:dueCards(client_book_id)) then
+	local cards = self.flashcard_service:autoShowCards(client_book_id)
+	if cards and self:_openFlashcardReview(client_book_id, cards) then
 		self.flashcard_service:markShown(client_book_id)
 	end
 end

@@ -17,7 +17,7 @@ Public API:
   FlashcardService:dueCards(client_book_id) -> cards
   FlashcardService:recordRating(client_book_id, flashcard_id, rating) -> ok
   FlashcardService:recordSuspend(client_book_id, flashcard_id) -> ok
-  FlashcardService:shouldAutoShow(client_book_id) -> boolean
+  FlashcardService:autoShowCards(client_book_id) -> cards|nil
   FlashcardService:markShown(client_book_id)
 ]]
 
@@ -251,16 +251,17 @@ function FlashcardService:_shownRecently(client_book_id)
 	return elapsed >= 0 and elapsed < AUTO_SHOW_INTERVAL_SECONDS
 end
 
---- Whether a review should open by itself: the book's switch is on, a card is due, none shown for 8 hours.
-function FlashcardService:shouldAutoShow(client_book_id)
+--- The due cards when a review should open by itself (switch on, none shown for 8 hours), else nil.
+function FlashcardService:autoShowCards(client_book_id)
 	local meta = self.store:getFetchMeta(client_book_id)
-	if not meta or not meta.review_at_session_start then
-		return false
+	if not meta or not meta.review_at_session_start or self:_shownRecently(client_book_id) then
+		return nil
 	end
-	if self:_shownRecently(client_book_id) then
-		return false
+	local cards = self:dueCards(client_book_id)
+	if #cards == 0 then
+		return nil
 	end
-	return #self:dueCards(client_book_id) > 0
+	return cards
 end
 
 --- Record that a review opened by itself for the book now.

@@ -445,33 +445,33 @@ describe("FlashcardService", function()
 		end)
 	end)
 
-	describe("shouldAutoShow", function()
+	describe("autoShowCards", function()
 		local function cachedWithSwitch(review_at_session_start, flashcards)
 			serviceWith(apiAnswering({ { 200, response(flashcards or { card(1) }, review_at_session_start) } })):refreshBook(
 				BOOK
 			)
 		end
 
-		it("opens for a book with the switch on and a card due", function()
+		it("hands over the due cards for a book with the switch on", function()
 			cachedWithSwitch(true)
 
-			assert.is_true(serviceWith(apiAnswering()):shouldAutoShow(BOOK))
+			assert.are.same({ 1 }, idsOf(serviceWith(apiAnswering()):autoShowCards(BOOK)))
 		end)
 
 		it("never opens for a book with the switch off", function()
 			cachedWithSwitch(false)
 
-			assert.is_false(serviceWith(apiAnswering()):shouldAutoShow(BOOK))
+			assert.is_nil(serviceWith(apiAnswering()):autoShowCards(BOOK))
 		end)
 
 		it("does not open with nothing due", function()
 			cachedWithSwitch(true, { card(1, iso(FETCHED_AT_EPOCH + DAY)) })
 
-			assert.is_false(serviceWith(apiAnswering()):shouldAutoShow(BOOK))
+			assert.is_nil(serviceWith(apiAnswering()):autoShowCards(BOOK))
 		end)
 
 		it("does not open for a book never fetched", function()
-			assert.is_false(serviceWith(apiAnswering()):shouldAutoShow(BOOK))
+			assert.is_nil(serviceWith(apiAnswering()):autoShowCards(BOOK))
 		end)
 
 		it("waits 8 hours after a review opened by itself", function()
@@ -480,10 +480,10 @@ describe("FlashcardService", function()
 			service:markShown(BOOK)
 
 			clock = clock + 8 * HOUR - 1
-			assert.is_false(service:shouldAutoShow(BOOK))
+			assert.is_nil(service:autoShowCards(BOOK))
 
 			clock = clock + 1
-			assert.is_true(service:shouldAutoShow(BOOK))
+			assert.are.same({ 1 }, idsOf(service:autoShowCards(BOOK)))
 		end)
 
 		it("keeps each book's 8 hours apart", function()
@@ -492,7 +492,7 @@ describe("FlashcardService", function()
 
 			service:markShown(OTHER_BOOK)
 
-			assert.is_true(service:shouldAutoShow(BOOK))
+			assert.are.same({ 1 }, idsOf(service:autoShowCards(BOOK)))
 		end)
 
 		it("opens again once the clock has been set back before the last show", function()
@@ -502,7 +502,7 @@ describe("FlashcardService", function()
 
 			clock = clock - DAY
 
-			assert.is_true(service:shouldAutoShow(BOOK))
+			assert.are.same({ 1 }, idsOf(service:autoShowCards(BOOK)))
 		end)
 	end)
 end)

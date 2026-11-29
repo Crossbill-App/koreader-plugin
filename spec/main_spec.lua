@@ -503,7 +503,7 @@ describe("CrossbillSync", function()
 		end)
 
 		--- Build a flashcard service stand-in recording what it was asked
-		-- @param opts table|nil cards (the due cards) and auto (shouldAutoShow)
+		-- @param opts table|nil cards (the due cards) and auto (whether autoShowCards hands them over)
 		local function flashcardsWith(opts)
 			opts = opts or {}
 			return {
@@ -513,8 +513,11 @@ describe("CrossbillSync", function()
 				dueCards = function()
 					return opts.cards or {}
 				end,
-				shouldAutoShow = function()
-					return opts.auto == true
+				autoShowCards = function()
+					if opts.auto then
+						return opts.cards
+					end
+					return nil
 				end,
 				refreshIfOnline = function(self, client_book_id)
 					table.insert(self.refreshed, client_book_id)
