@@ -11,6 +11,7 @@ xpointers, which mean nothing to a fixed-layout document.
 
 local Event = require("ui/event")
 local UIManager = require("ui/uimanager")
+local JsonValue = require("modules/json_value")
 local Log = require("modules/log")
 local log = Log.forModule("HighlightImporter")
 local NoteEdits = require("modules/note_edits")
@@ -46,23 +47,8 @@ function HighlightImporter.isSupportedBook(ui)
 	return ui ~= nil and ui.rolling ~= nil
 end
 
---- Read a value that is only useful as a string
--- Nullable JSON fields decode to a sentinel rather than nil, so anything that
--- is not a string counts as absent.
--- @param value any The raw value
--- @return string|nil The value if it is a string
-local function asString(value)
-	if type(value) ~= "string" then
-		return nil
-	end
-	return value
-end
-
---- Read a value that is only useful as a non-empty string
--- @param value any The raw value
--- @return string|nil The value if it is a non-empty string
 local function asNonEmptyString(value)
-	local text = asString(value)
+	local text = JsonValue.asText(value)
 	if text == "" then
 		return nil
 	end
@@ -105,13 +91,13 @@ end
 -- @param defaults table Fallback drawer and color
 -- @return table The annotation item
 local function buildItem(ui, source, start_xpoint, end_xpoint, defaults)
-	local drawer = asString(source.device_style)
+	local drawer = JsonValue.asText(source.device_style)
 	local note = asNonEmptyString(source.note)
 	local item = {
 		page = start_xpoint,
 		pos0 = start_xpoint,
 		pos1 = end_xpoint,
-		text = asString(source.text) or "",
+		text = JsonValue.asText(source.text) or "",
 		datetime = asNonEmptyString(source.datetime),
 		datetime_updated = asNonEmptyString(source.datetime_updated),
 		drawer = (drawer and VALID_DRAWERS[drawer]) and drawer or defaults.drawer,
