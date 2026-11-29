@@ -167,7 +167,8 @@ EVT_BACKGROUND), so there the review may open by itself only at book open.
 The "Review flashcards" menu entry and gesture open the same popup on demand,
 whatever the switch says, and do not start the 8 hours. Each rating or suspend
 is queued in SQLite the moment it is pressed, with the device time as UTC ISO
-8601.
+8601; the committed write is durable in the write-ahead log, so the store is
+checkpointed once, when the popup closes, rather than after every tap.
 
 **Book identification:**
 

@@ -18,6 +18,7 @@ Public API:
   FlashcardService:dueCards(client_book_id) -> cards
   FlashcardService:recordRating(client_book_id, flashcard_id, rating) -> ok
   FlashcardService:recordSuspend(client_book_id, flashcard_id) -> ok
+  FlashcardService:checkpoint()
   FlashcardService:autoShowCards(client_book_id, { refresh }) -> cards|nil
   FlashcardService:markShown(client_book_id)
 ]]
@@ -209,6 +210,11 @@ end
 --- Queue a suspend made on the device.
 function FlashcardService:recordSuspend(client_book_id, flashcard_id)
 	return self:_queue(client_book_id, flashcard_id, FlashcardOutcome.SUSPEND)
+end
+
+--- Move the review's queued entries from the write-ahead log into the database file.
+function FlashcardService:checkpoint()
+	self.store:checkpoint()
 end
 
 function FlashcardService:_isRecent(since)

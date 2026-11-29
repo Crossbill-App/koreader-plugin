@@ -506,6 +506,16 @@ describe("FlashcardService", function()
 			assert.are.same({}, store.entries)
 		end)
 
+		it("checkpoints the store when asked, not on each entry", function()
+			local service = serviceWith(apiAnswering())
+			service:recordRating(BOOK, 41, "hard")
+			service:recordSuspend(BOOK, 42)
+
+			service:checkpoint()
+
+			assert.are.equal(1, store.checkpoints)
+		end)
+
 		it("reports a store that would not queue the entry", function()
 			store.fails_at = "addEntry"
 

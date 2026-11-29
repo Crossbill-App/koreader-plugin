@@ -22,6 +22,7 @@ function FakeFlashcardStore:new()
 		meta = {},
 		entries = {},
 		shown = {},
+		checkpoints = 0,
 		next_seq = 1,
 		-- Set to "replaceBook", "addEntry" or "markUploadedThrough" to make
 		-- that call fail.
@@ -82,6 +83,10 @@ function FakeFlashcardStore:addEntry(entry)
 	self.next_seq = self.next_seq + 1
 	table.insert(self.entries, stored)
 	return true
+end
+
+function FakeFlashcardStore:checkpoint()
+	self.checkpoints = self.checkpoints + 1
 end
 
 --- Up to `limit` entries not yet uploaded, oldest first

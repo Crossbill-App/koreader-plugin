@@ -356,6 +356,7 @@ function CrossbillSync:_openFlashcardReview(client_book_id, cards)
 		end,
 		close_callback = function(reviewed, finished)
 			self.flashcard_viewer = nil
+			self.flashcard_service:checkpoint()
 			if finished then
 				UI.showFlashcardsReviewed(reviewed)
 			end

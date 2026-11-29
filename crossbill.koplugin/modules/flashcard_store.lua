@@ -212,14 +212,15 @@ end
 
 --- Queue one rating or suspend made on the device.
 function FlashcardStore:addEntry(entry)
-	local added = self.store:exec(
+	return self.store:exec(
 		INSERT_ENTRY,
 		SqliteStore.binds(entry.client_book_id, entry.flashcard_id, entry.outcome, entry.reviewed_at)
 	)
-	if added then
-		self.store:checkpoint()
-	end
-	return added
+end
+
+--- Flush the write-ahead log into the database file.
+function FlashcardStore:checkpoint()
+	self.store:checkpoint()
 end
 
 --- Up to `limit` entries not yet uploaded, from every book, oldest first.

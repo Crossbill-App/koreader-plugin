@@ -509,6 +509,7 @@ describe("CrossbillSync", function()
 			return {
 				asked = {},
 				shown = 0,
+				checkpoints = 0,
 				recorded = {},
 				dueCards = function()
 					return cards
@@ -528,6 +529,9 @@ describe("CrossbillSync", function()
 				end,
 				recordSuspend = function(self, client_book_id, flashcard_id)
 					table.insert(self.recorded, client_book_id .. ":" .. flashcard_id .. ":suspend")
+				end,
+				checkpoint = function(self)
+					self.checkpoints = self.checkpoints + 1
 				end,
 			}
 		end
@@ -706,6 +710,19 @@ describe("CrossbillSync", function()
 				options.on_suspend(CARDS[2])
 
 				assert.are.same({ BOOK .. ":1:good", BOOK .. ":2:suspend" }, flashcards.recorded)
+			end)
+
+			it("writes the queue to the database file once, when it closes", function()
+				local flashcards = flashcardsWith({ cards = CARDS })
+				readerWith(flashcards):reviewFlashcards()
+				local options = opened[1].options
+
+				options.on_rate(CARDS[1], "good")
+				options.on_rate(CARDS[2], "easy")
+				assert.are.equal(0, flashcards.checkpoints)
+
+				options.close_callback(2, true)
+				assert.are.equal(1, flashcards.checkpoints)
 			end)
 
 			it("says how many cards a finished review went through", function()
