@@ -54,9 +54,6 @@ local function response(flashcards, review_at_session_start)
 	}
 end
 
---- Build an api client answering the fetch with queued tuples and recording uploads
--- @param fetches table|nil Array of { code, data, err }, the last standing for the rest
--- @param uploads table|nil Array of upload codes, the last standing for the rest
 local function apiAnswering(fetches, uploads)
 	fetches = fetches or { { 200, response({}) } }
 	uploads = uploads or { 200 }

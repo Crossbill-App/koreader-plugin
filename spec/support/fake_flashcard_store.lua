@@ -15,7 +15,6 @@ local FakeFlashcardStore = {}
 FakeFlashcardStore.__index = FakeFlashcardStore
 
 --- Create a store that keeps its rows in tables
--- @return FakeFlashcardStore instance
 function FakeFlashcardStore:new()
 	return setmetatable({
 		cards = {},
@@ -24,8 +23,7 @@ function FakeFlashcardStore:new()
 		shown = {},
 		checkpoints = 0,
 		next_seq = 1,
-		-- Set to "replaceBook", "addEntry" or "markUploadedThrough" to make
-		-- that call fail.
+		-- Set to "addEntry" or "markUploadedThrough" to make that call fail.
 		fails_at = nil,
 	}, FakeFlashcardStore)
 end
@@ -42,11 +40,7 @@ local function copy(value)
 end
 
 --- Replace a book's cards and fetch meta, dropping its uploaded entries
--- @return boolean Success status
 function FakeFlashcardStore:replaceBook(client_book_id, cards, fetch_meta)
-	if self.fails_at == "replaceBook" then
-		return false
-	end
 	self.cards[client_book_id] = copy(cards)
 	self.meta[client_book_id] = copy(fetch_meta)
 	local kept = {}
@@ -60,19 +54,16 @@ function FakeFlashcardStore:replaceBook(client_book_id, cards, fetch_meta)
 end
 
 --- A book's cached cards in the order they were cached
--- @return table Array of cards
 function FakeFlashcardStore:getBook(client_book_id)
 	return copy(self.cards[client_book_id] or {})
 end
 
 --- A book's fetch meta, nil if never fetched
--- @return table|nil { fetched_at, review_at_session_start }
 function FakeFlashcardStore:getFetchMeta(client_book_id)
 	return copy(self.meta[client_book_id])
 end
 
 --- Queue one entry
--- @return boolean Success status
 function FakeFlashcardStore:addEntry(entry)
 	if self.fails_at == "addEntry" then
 		return false
@@ -90,7 +81,6 @@ function FakeFlashcardStore:checkpoint()
 end
 
 --- Up to `limit` entries not yet uploaded, oldest first
--- @return table Array of { seq, flashcard_id, outcome, reviewed_at }
 function FakeFlashcardStore:pendingEntries(limit)
 	local pending = {}
 	for _, entry in ipairs(self.entries) do
@@ -110,7 +100,6 @@ function FakeFlashcardStore:pendingEntries(limit)
 end
 
 --- Mark every pending entry up to `last_seq` uploaded
--- @return boolean Success status
 function FakeFlashcardStore:markUploadedThrough(last_seq)
 	if self.fails_at == "markUploadedThrough" then
 		return false
@@ -124,7 +113,6 @@ function FakeFlashcardStore:markUploadedThrough(last_seq)
 end
 
 --- The ids of a book's queued cards, as a set
--- @return table Set of flashcard ids
 function FakeFlashcardStore:reviewedCardIds(client_book_id)
 	local ids = {}
 	for _, entry in ipairs(self.entries) do
@@ -136,13 +124,11 @@ function FakeFlashcardStore:reviewedCardIds(client_book_id)
 end
 
 --- When a review last opened by itself for a book
--- @return number|nil Epoch seconds
 function FakeFlashcardStore:getShownAt(client_book_id)
 	return self.shown[client_book_id]
 end
 
 --- Record when a review opened by itself for a book
--- @return boolean Success status
 function FakeFlashcardStore:setShownAt(client_book_id, shown_at)
 	self.shown[client_book_id] = shown_at
 	return true
