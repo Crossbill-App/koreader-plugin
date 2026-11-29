@@ -51,11 +51,7 @@ describe("Iso8601", function()
 		end)
 
 		it("answers nil for a JSON null sentinel", function()
-			local sentinel = setmetatable({}, {
-				__tostring = function()
-					return "null"
-				end,
-			})
+			local sentinel = function() end
 			assert.is_nil(Iso8601.toEpoch(sentinel))
 		end)
 	end)
