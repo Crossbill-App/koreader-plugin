@@ -5,6 +5,7 @@ Orchestrates the complete sync workflow including:
 - Highlight extraction and upload
 - Pulling the server's highlights back into the book
 - Reading session upload
+- Flashcard review upload and the book's flashcard refresh
 - Creating the book from its EPUB when the server has none
 
 Extracted from main.lua to improve separation of concerns.
@@ -49,6 +50,7 @@ end
 --   session_tracker SessionTracker instance for reading sessions
 --   settings Settings instance for configuration
 --   digest_service DigestService instance for digest refresh
+--   flashcard_service FlashcardService instance for the review queue and cache
 --   highlight_importer HighlightImporter instance for the pull
 --   highlight_snapshot HighlightSnapshot ledger of the last applied pull
 --   read_file function(path) -> data|nil, err, the one thing this service does
@@ -62,6 +64,7 @@ function SyncService:new(deps)
 	instance.session_tracker = deps.session_tracker
 	instance.settings = deps.settings
 	instance.digest_service = deps.digest_service
+	instance.flashcard_service = deps.flashcard_service
 	instance.highlight_importer = deps.highlight_importer
 	instance.highlight_snapshot = deps.highlight_snapshot
 	return instance
@@ -198,6 +201,8 @@ function SyncService:_runSyncSteps(result, ui, opts)
 	-- Upload reading sessions
 	local session_result = self:_syncReadingSessions(ui, book_data.client_book_id, doc_path)
 	result.sessions_synced = session_result.synced
+
+	self:_syncFlashcards(book_data.client_book_id)
 
 	-- Refresh cached digests (best-effort; never fails the sync)
 	self:_refreshDigest(book_data.client_book_id)
@@ -338,6 +343,20 @@ function SyncService:_refreshDigest(client_book_id)
 		end
 
 		log.dbg("Digest refreshed for", client_book_id)
+	end)
+end
+
+-- The upload goes first so the due times the fetch brings back already reflect it.
+function SyncService:_syncFlashcards(client_book_id)
+	if not self.flashcard_service then
+		return
+	end
+
+	self:_bookkeeping("Error syncing flashcards", function()
+		self.flashcard_service:uploadPending()
+		if not self.flashcard_service:refreshBook(client_book_id) then
+			log.warn("Flashcard refresh skipped")
+		end
 	end)
 end
 
