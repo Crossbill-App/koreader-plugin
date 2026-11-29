@@ -19,6 +19,8 @@ never arrived is: no status, and an error saying which call it was.
 ]]
 
 local AuthFailed = require("modules/auth_failed")
+local FlashcardOutcome = require("modules/flashcard_outcome")
+local Iso8601 = require("modules/iso8601")
 local Network = require("modules/network")
 local UpgradeRequired = require("modules/upgrade_required")
 local Log = require("modules/log")
@@ -356,16 +358,25 @@ function ApiClient:uploadBook(client_book_id, page_count, epub_data, filename)
 	return self:_authorizedMultipart("/ereader/books", parts, "the book", "Book upload failed")
 end
 
-local function unixToISO8601(timestamp)
-	if not timestamp then
-		return nil
+--- Get every active flashcard of a book, with the review switch and the fetch time.
+function ApiClient:getBookFlashcards(client_book_id)
+	return self:_authorizedGet("/ereader/books/" .. client_book_id .. "/flashcards", "book flashcards")
+end
+
+local function reviewEntryPayload(entry)
+	if entry.outcome == FlashcardOutcome.SUSPEND then
+		return { flashcard_id = entry.flashcard_id, action = FlashcardOutcome.SUSPEND }
 	end
-	-- Convert to number (handles LuaJIT cdata int64 from SQLite)
-	local ts = tonumber(timestamp)
-	if not ts then
-		return nil
+	return { flashcard_id = entry.flashcard_id, rating = entry.outcome, reviewed_at = entry.reviewed_at }
+end
+
+--- Upload queued ratings and suspends, each `{flashcard_id, outcome, reviewed_at}`, oldest first.
+function ApiClient:uploadFlashcardReviews(entries)
+	local reviews = {}
+	for _, entry in ipairs(entries) do
+		table.insert(reviews, reviewEntryPayload(entry))
 	end
-	return os.date("!%Y-%m-%dT%H:%M:%SZ", ts)
+	return self:_authorizedPost("/ereader/flashcard_reviews", { reviews = reviews }, "flashcard reviews")
 end
 
 --- Upload reading sessions to the server for a single book
@@ -379,8 +390,8 @@ function ApiClient:uploadReadingSessions(client_book_id, sessions)
 	local api_sessions = {}
 	for _, session in ipairs(sessions) do
 		local api_session = {
-			start_time = unixToISO8601(session.start_time),
-			end_time = unixToISO8601(session.end_time),
+			start_time = Iso8601.fromEpoch(session.start_time),
+			end_time = Iso8601.fromEpoch(session.end_time),
 			device_id = session.device_id,
 			start_page = session.start_page and tonumber(session.start_page) or 0,
 			end_page = session.end_page and tonumber(session.end_page) or 0,
@@ -403,7 +414,7 @@ function ApiClient:uploadReadingSessions(client_book_id, sessions)
 				api_session.page_views[i] = {
 					start_xpoint = page_view.start_xpoint,
 					end_xpoint = page_view.end_xpoint,
-					shown_at = unixToISO8601(page_view.shown_at),
+					shown_at = Iso8601.fromEpoch(page_view.shown_at),
 					-- tonumber, as for the times: SQLite hands back cdata int64
 					duration_seconds = tonumber(page_view.duration_seconds),
 				}

@@ -11,6 +11,7 @@ with a string, so it carries `__tostring` and `__concat`: a path that logs or
 appends whatever it was handed prints the message instead of blowing up.
 ]]
 
+local JsonValue = require("modules/json_value")
 local meta = require("_meta")
 local _ = require("gettext")
 
@@ -29,29 +30,15 @@ local FALLBACK_UPDATE_URL = meta.homepage
 
 local mt = {}
 
---- What the server actually named, as opposed to what merely arrived
--- Decoded JSON null is a truthy sentinel, not nil, and the server sends
--- `"received_version": null` when it cannot parse the version claimed; only a
--- real string may reach the message.
--- @param value any The field as it came off the decoded body
--- @return string|nil The value when it is a string, nil otherwise
-local function named(value)
-	if type(value) ~= "string" then
-		return nil
-	end
-
-	return value
-end
-
 --- The message a reader is shown when the server turns the plugin away
 -- Composed from the versions the server reported rather than shown as the
 -- server phrased it: the plugin's own text is what can be translated.
 -- @param err table|nil The error, or nil when there is nothing to go on
 -- @return string The message, ending in the address to update from
 function UpgradeRequired.message(err)
-	local update_url = named(err and err.update_url) or FALLBACK_UPDATE_URL
-	local received = named(err and err.received_version)
-	local minimum = named(err and err.min_supported_version)
+	local update_url = JsonValue.asText(err and err.update_url) or FALLBACK_UPDATE_URL
+	local received = JsonValue.asText(err and err.received_version)
+	local minimum = JsonValue.asText(err and err.min_supported_version)
 
 	if received and minimum then
 		return string.format(

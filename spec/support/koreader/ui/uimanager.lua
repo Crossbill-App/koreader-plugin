@@ -17,6 +17,7 @@ UIManager.forceRePaint = noop
 UIManager.show = noop
 UIManager.close = noop
 UIManager.scheduleIn = noop
+UIManager.nextTick = noop
 UIManager.unschedule = noop
 -- KOReader's own restart prompt: it decides per platform whether restarting is
 -- possible at all, so the plugin asks rather than restarting by itself.

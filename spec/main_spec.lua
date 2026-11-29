@@ -17,7 +17,10 @@ local CrossbillSync = require("main")
 -- stubbing its check here is what the plugin will call.
 local UpdateCheck = require("modules/update/check")
 local UpdateInstaller = require("modules/update/installer")
+local UI = require("modules/ui")
+local BookMetadata = require("modules/book_metadata")
 package.loaded["modules/network"] = real_network
+local Dispatcher = require("dispatcher")
 
 local REFUSAL = UpgradeRequired.fromResponse(426, {
 	detail = {
@@ -470,6 +473,285 @@ describe("CrossbillSync", function()
 			local shown = UIManager.show.calls[#UIManager.show.calls].vals[2]
 			assert.is_nil(shown.ok_text)
 			assert.is_truthy(shown.text:find(AVAILABLE.release_url, 1, true))
+		end)
+	end)
+
+	describe("the flashcard review", function()
+		local BOOK = "b9c1"
+		local CARDS = { { id = 1 }, { id = 2 } }
+		local opened, ticks
+
+		before_each(function()
+			opened = {}
+			ticks = {}
+			stub(UI, "showFlashcardReview").invokes(function(options)
+				local viewer = {
+					onClose = function()
+						options.close_callback(0, false)
+					end,
+				}
+				table.insert(opened, { options = options, viewer = viewer })
+				return viewer
+			end)
+			stub(UIManager, "nextTick").invokes(function(_, fn)
+				table.insert(ticks, fn)
+			end)
+		end)
+
+		after_each(function()
+			UI.showFlashcardReview:revert()
+			UIManager.nextTick:revert()
+		end)
+
+		local function flashcardsWith(opts)
+			opts = opts or {}
+			local cards = opts.cards or {}
+			return {
+				asked = {},
+				shown = 0,
+				checkpoints = 0,
+				recorded = {},
+				dueCards = function()
+					return cards
+				end,
+				autoShowCards = function(self, client_book_id, auto_opts)
+					table.insert(self.asked, { book = client_book_id, refresh = auto_opts.refresh })
+					if opts.auto and #cards > 0 then
+						return cards
+					end
+					return nil
+				end,
+				markShown = function(self)
+					self.shown = self.shown + 1
+				end,
+				recordRating = function(self, client_book_id, flashcard_id, rating)
+					table.insert(self.recorded, client_book_id .. ":" .. flashcard_id .. ":" .. rating)
+				end,
+				recordSuspend = function(self, client_book_id, flashcard_id)
+					table.insert(self.recorded, client_book_id .. ":" .. flashcard_id .. ":suspend")
+				end,
+				checkpoint = function(self)
+					self.checkpoints = self.checkpoints + 1
+				end,
+			}
+		end
+
+		local function readerWith(flashcards)
+			return pluginWith({
+				ui = { document = {} },
+				flashcard_service = flashcards,
+				client_book_id = BOOK,
+			})
+		end
+
+		local function runTicks()
+			local pending = ticks
+			ticks = {}
+			for _idx, fn in ipairs(pending) do
+				fn()
+			end
+		end
+
+		describe("opened by hand", function()
+			it("says so instead of opening when nothing is due", function()
+				readerWith(flashcardsWith()):reviewFlashcards()
+
+				assert.are.same({ "No flashcards due" }, shownTexts())
+				assert.are.same({}, opened)
+			end)
+
+			it("opens over the due cards whatever the book's switch says", function()
+				readerWith(flashcardsWith({ cards = CARDS, auto = false })):reviewFlashcards()
+
+				assert.are.equal(1, #opened)
+				assert.are.equal(CARDS, opened[1].options.cards)
+			end)
+
+			it("does not start the 8 hours", function()
+				local flashcards = flashcardsWith({ cards = CARDS })
+
+				readerWith(flashcards):reviewFlashcards()
+
+				assert.are.equal(0, flashcards.shown)
+			end)
+
+			it("never opens a second popup over the first", function()
+				local plugin = readerWith(flashcardsWith({ cards = CARDS }))
+
+				plugin:reviewFlashcards()
+				plugin:reviewFlashcards()
+
+				assert.are.equal(1, #opened)
+			end)
+
+			it("answers the gesture it registers", function()
+				Dispatcher.reset()
+				local plugin = readerWith(flashcardsWith({ cards = CARDS }))
+
+				plugin:onDispatcherRegisterActions()
+				local action = Dispatcher.registered.crossbill_review_flashcards
+				plugin["on" .. action.event](plugin)
+
+				assert.are.equal("CrossbillReviewFlashcards", action.event)
+				assert.are.equal(1, #opened)
+			end)
+		end)
+
+		describe("opened by itself", function()
+			it("waits for the reader to paint, then asks for the cards with a refresh first", function()
+				local flashcards = flashcardsWith({ cards = CARDS, auto = true })
+				local plugin = readerWith(flashcards)
+
+				plugin:onReaderReady()
+				assert.are.same({}, flashcards.asked)
+				assert.are.same({}, opened)
+
+				runTicks()
+				assert.are.same({ { book = BOOK, refresh = true } }, flashcards.asked)
+				assert.are.equal(1, #opened)
+			end)
+
+			it("opens on waking from sleep from the cache alone, and starts the 8 hours", function()
+				local flashcards = flashcardsWith({ cards = CARDS, auto = true })
+
+				readerWith(flashcards):onResume()
+				runTicks()
+
+				assert.are.same({ { book = BOOK, refresh = false } }, flashcards.asked)
+				assert.are.equal(1, #opened)
+				assert.are.equal(1, flashcards.shown)
+			end)
+
+			it("stays shut when the book does not ask for a review", function()
+				local flashcards = flashcardsWith({ cards = CARDS, auto = false })
+
+				readerWith(flashcards):onReaderReady()
+				runTicks()
+
+				assert.are.same({}, opened)
+				assert.are.equal(0, flashcards.shown)
+			end)
+
+			it("never opens a second popup over one already showing", function()
+				local flashcards = flashcardsWith({ cards = CARDS, auto = true })
+				local plugin = readerWith(flashcards)
+				plugin:reviewFlashcards()
+
+				plugin:onResume()
+				runTicks()
+
+				assert.are.equal(1, #opened)
+				assert.are.equal(0, flashcards.shown)
+			end)
+
+			it("does nothing for a document the plugin left inactive", function()
+				pluginWith({ ui = { document = {} } }):onReaderReady()
+
+				assert.are.same({}, ticks)
+			end)
+		end)
+
+		describe("the book it reviews", function()
+			before_each(function()
+				stub(BookMetadata, "extractBookData").returns({ client_book_id = BOOK })
+			end)
+
+			after_each(function()
+				BookMetadata.extractBookData:revert()
+			end)
+
+			local function readerReadingItsOwnId(flashcards)
+				return pluginWith({ ui = { document = {} }, flashcard_service = flashcards })
+			end
+
+			it("is read from the book's metadata once while it stays open", function()
+				local flashcards = flashcardsWith({ cards = CARDS, auto = true })
+				local plugin = readerReadingItsOwnId(flashcards)
+
+				plugin:reviewFlashcards()
+				opened[1].options.close_callback(0, false)
+				plugin:onResume()
+				runTicks()
+
+				assert.stub(BookMetadata.extractBookData).was_called(1)
+				assert.are.same({ { book = BOOK, refresh = false } }, flashcards.asked)
+			end)
+
+			it("is read again after the reader edited the book's metadata", function()
+				local plugin = readerReadingItsOwnId(flashcardsWith({ cards = CARDS }))
+				plugin:reviewFlashcards()
+				opened[1].options.close_callback(0, false)
+
+				plugin:onBookMetadataChanged()
+				plugin:reviewFlashcards()
+
+				assert.stub(BookMetadata.extractBookData).was_called(2)
+			end)
+
+			it("opens nothing when the metadata cannot be read", function()
+				BookMetadata.extractBookData:revert()
+				stub(BookMetadata, "extractBookData").invokes(function()
+					error("no doc_props")
+				end)
+
+				readerReadingItsOwnId(flashcardsWith({ cards = CARDS })):reviewFlashcards()
+
+				assert.are.same({}, opened)
+			end)
+		end)
+
+		describe("the popup it opened", function()
+			it("records each rating and suspend against the open book", function()
+				local flashcards = flashcardsWith({ cards = CARDS })
+				readerWith(flashcards):reviewFlashcards()
+				local options = opened[1].options
+
+				options.on_rate(CARDS[1], "good")
+				options.on_suspend(CARDS[2])
+
+				assert.are.same({ BOOK .. ":1:good", BOOK .. ":2:suspend" }, flashcards.recorded)
+			end)
+
+			it("writes the queue to the database file once, when it closes", function()
+				local flashcards = flashcardsWith({ cards = CARDS })
+				readerWith(flashcards):reviewFlashcards()
+				local options = opened[1].options
+
+				options.on_rate(CARDS[1], "good")
+				options.on_rate(CARDS[2], "easy")
+				assert.are.equal(0, flashcards.checkpoints)
+
+				options.close_callback(2, true)
+				assert.are.equal(1, flashcards.checkpoints)
+			end)
+
+			it("says how many cards a finished review went through", function()
+				readerWith(flashcardsWith({ cards = CARDS })):reviewFlashcards()
+
+				opened[1].options.close_callback(2, true)
+
+				assert.are.same({ "Reviewed 2 flashcards" }, shownTexts())
+			end)
+
+			it("says nothing when closed early, and lets the next one open", function()
+				local plugin = readerWith(flashcardsWith({ cards = CARDS }))
+				plugin:reviewFlashcards()
+
+				opened[1].options.close_callback(1, false)
+				plugin:reviewFlashcards()
+
+				assert.are.same({}, shownTexts())
+				assert.are.equal(2, #opened)
+			end)
+
+			it("closes with the book", function()
+				local plugin = readerWith(flashcardsWith({ cards = CARDS }))
+				plugin:reviewFlashcards()
+
+				plugin:onCloseDocument()
+
+				assert.is_nil(plugin.flashcard_viewer)
+			end)
 		end)
 	end)
 end)

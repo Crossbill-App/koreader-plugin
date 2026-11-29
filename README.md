@@ -33,6 +33,11 @@ Syncs your KOReader highlights to your Crossbill server.
 - Works with EPUB files only: on a PDF, mobi, fb2 or any other format the plugin
   stays inactive and its menu does not appear
 - View the AI generated digest of the current chapter on KOReader
+- Review the book's due flashcards on KOReader: at the start of a reading session
+  when the book has it switched on in Crossbill, or any time from
+  Menu → Tools → Crossbill → Review flashcards, or a gesture set to the
+  "Crossbill flashcard review" action. Ratings are saved on the device
+  and sent to Crossbill at the next sync
 
 ## Requirements
 

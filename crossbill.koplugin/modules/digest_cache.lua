@@ -10,6 +10,7 @@ JSON columns the API's arrays are folded into.
 local Log = require("modules/log")
 local log = Log.forModule("DigestCache")
 local JSON = require("json")
+local JsonValue = require("modules/json_value")
 local PluginIdentity = require("modules/plugin_identity")
 local SqliteStore = require("modules/sqlite_store")
 
@@ -94,19 +95,6 @@ function DigestCache:close()
 	self.store:close()
 end
 
---- Coerce a decoded JSON value to a string, treating anything else as nil.
--- JSON null decodes to a non-nil sentinel value (not Lua nil) in KOReader's
--- JSON library; binding such a sentinel into SQLite raises an error, so all
--- nullable fields must pass through this before binding.
--- @param value any A value from a decoded JSON response
--- @return string|nil The string value, or nil for null/absent/non-string
-local function asText(value)
-	if type(value) == "string" then
-		return value
-	end
-	return nil
-end
-
 --- Encode an array of strings to a JSON string, defaulting to an empty array
 -- Non-string elements (e.g. JSON null sentinels) are dropped.
 -- @param value table|nil The array to encode
@@ -117,7 +105,7 @@ local function encodeArray(value)
 	end
 	local strings = {}
 	for _, element in ipairs(value) do
-		local text = asText(element)
+		local text = JsonValue.asText(element)
 		if text then
 			table.insert(strings, text)
 		end
@@ -184,12 +172,12 @@ function DigestCache:replaceBook(client_book_id, items)
 					SqliteStore.binds(
 						client_book_id,
 						chapter_number,
-						asText(item.chapter_name) or "",
-						asText(item.parent_chapter_name),
-						asText(item.summary) or "",
+						JsonValue.asText(item.chapter_name) or "",
+						JsonValue.asText(item.parent_chapter_name),
+						JsonValue.asText(item.summary) or "",
 						encodeArray(item.keypoints),
 						encodeArray(item.questions),
-						asText(item.generated_at),
+						JsonValue.asText(item.generated_at),
 						fetched_at
 					)
 				)

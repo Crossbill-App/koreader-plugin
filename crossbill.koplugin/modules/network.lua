@@ -174,6 +174,18 @@ function Network.request(options)
 	return code_or_err, table.concat(response_body), nil
 end
 
+--- Run fn with these timeouts as every request's defaults, putting the old ones back even when it raises.
+function Network.withTimeouts(block_timeout, total_timeout, fn)
+	local saved_block, saved_total = Network.BLOCK_TIMEOUT, Network.TOTAL_TIMEOUT
+	Network.BLOCK_TIMEOUT, Network.TOTAL_TIMEOUT = block_timeout, total_timeout
+	local ok, result = pcall(fn)
+	Network.BLOCK_TIMEOUT, Network.TOTAL_TIMEOUT = saved_block, saved_total
+	if not ok then
+		error(result, 0)
+	end
+	return result
+end
+
 --- Make a JSON POST request
 -- @param url string The URL to request
 -- @param data table The data to JSON-encode and send

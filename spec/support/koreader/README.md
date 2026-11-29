@@ -4,7 +4,7 @@ The plugin runs inside KOReader, so its modules `require` things that only exist
 in the reader: `logger`, `docsettings`, `ffi/sha2`, `device`, `random`, `json`,
 `gettext`, `ui/event`, `ui/uimanager`, `ui/trapper` and the `ui/widget/*` tree.
 `main.lua` adds `dispatcher`, `datastorage`, `ui/widget/container/widgetcontainer`
-and, through `modules/sqlite_store` and the three stores built on it, the
+and, through `modules/sqlite_store` and the four stores built on it, the
 `lua-ljsqlite3/init` binding KOReader bundles. None of that is installable from
 LuaRocks.
 
@@ -33,11 +33,11 @@ so it seeds fakes for the layer underneath it instead (LuaSocket, `json` and
 
 `G_reader_settings` is a global rather than a module, so its fake lives one
 level up in `spec/support/global_settings_fake.lua`, next to the network fake
-and the two stores. The SQLite stores are not stubbed here at all: the modules
-above them -- the session tracker and the highlight snapshot ledger -- take a
-store as a dependency, and their specs hand over
-`spec/support/fake_session_store.lua` or `spec/support/fake_snapshot_store.lua`,
-which keep their rows in a table.
+and the three stores. The SQLite stores are not stubbed here at all: the modules
+above them -- the session tracker, the highlight snapshot ledger and the
+flashcard service -- take a store as a dependency, and their specs hand over
+`spec/support/fake_session_store.lua`, `spec/support/fake_snapshot_store.lua` or
+`spec/support/fake_flashcard_store.lua`, which keep their rows in a table.
 
 Adding a stub: create the file under the path KOReader's own `require` string
 implies (`require("ffi/sha2")` -> `ffi/sha2.lua`) and keep it to the API the

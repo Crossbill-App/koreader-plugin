@@ -573,6 +573,7 @@ describe("SyncService", function()
 				session_tracker = opts.session_tracker,
 				settings = settings,
 				digest_service = opts.digest_service,
+				flashcard_service = opts.flashcard_service,
 				highlight_importer = opts.highlight_importer,
 				highlight_snapshot = opts.highlight_snapshot,
 			})
@@ -628,6 +629,102 @@ describe("SyncService", function()
 			assert.is_truthy(result.pull_error)
 			assert.are.equal(1, result.sessions_synced)
 			assert.are.same({ 7 }, session_tracker.marked)
+		end)
+
+		describe("the flashcards of the book it syncs", function()
+			local A_HIGHLIGHT = { drawer = "lighten", text = "a passage" }
+
+			local function flashcardsLogging(steps, opts)
+				opts = opts or {}
+				return {
+					syncBook = function(_, client_book_id)
+						if opts.throws then
+							error(opts.throws, 0)
+						end
+						table.insert(steps, "sync flashcards of " .. client_book_id)
+						return not opts.fails
+					end,
+				}
+			end
+
+			local function sessionsLogging(steps)
+				return {
+					getUnsyncedSessionsForBook = function()
+						return { { id = 7 } }
+					end,
+					markSessionsSynced = function()
+						table.insert(steps, "upload sessions")
+					end,
+				}
+			end
+
+			local function digestsLogging(steps)
+				return {
+					refreshBook = function()
+						table.insert(steps, "refresh digests")
+						return true
+					end,
+				}
+			end
+
+			it("syncs the book's flashcards between the sessions and the digests", function()
+				local steps = {}
+				local service = serviceFor(apiForSyncBook(), {
+					highlight_importer = importerReturning({ inserted = 0 }),
+					session_tracker = sessionsLogging(steps),
+					digest_service = digestsLogging(steps),
+					flashcard_service = flashcardsLogging(steps),
+				})
+
+				service:syncBook(bookFor({ A_HIGHLIGHT }))
+
+				assert.are.same({
+					"upload sessions",
+					"sync flashcards of " .. CLIENT_BOOK_ID,
+					"refresh digests",
+				}, steps)
+			end)
+
+			it("still refreshes the digests after a failed flashcard step", function()
+				local steps = {}
+				local service = serviceFor(apiForSyncBook(), {
+					highlight_importer = importerReturning({ inserted = 0 }),
+					flashcard_service = flashcardsLogging(steps, { fails = true }),
+					digest_service = digestsLogging(steps),
+				})
+
+				local result = service:syncBook(bookFor({ A_HIGHLIGHT }))
+
+				assert.is_true(result.success)
+				assert.are.same({ "sync flashcards of " .. CLIENT_BOOK_ID, "refresh digests" }, steps)
+			end)
+
+			it("never fails the sync over the flashcards", function()
+				local steps = {}
+				local service = serviceFor(apiForSyncBook(), {
+					highlight_importer = importerReturning({ inserted = 0 }),
+					flashcard_service = flashcardsLogging(steps, { throws = "flashcard store exploded" }),
+					digest_service = digestsLogging(steps),
+				})
+
+				local result = service:syncBook(bookFor({ A_HIGHLIGHT }))
+
+				assert.is_true(result.success)
+				assert.are.same({ "refresh digests" }, steps)
+			end)
+
+			it("ends the sync when the server refuses the plugin during the flashcard step", function()
+				local refusal = UpgradeRequired.new()
+				local service = serviceFor(apiForSyncBook(), {
+					highlight_importer = importerReturning({ inserted = 0 }),
+					flashcard_service = flashcardsLogging({}, { throws = refusal }),
+				})
+
+				local result = service:syncBook(bookFor({ A_HIGHLIGHT }))
+
+				assert.is_false(result.success)
+				assert.are.equal(refusal, result.upgrade_required)
+			end)
 		end)
 
 		describe("the Page Views of the sessions it uploads", function()
