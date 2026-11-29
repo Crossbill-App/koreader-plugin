@@ -356,6 +356,27 @@ function ApiClient:uploadBook(client_book_id, page_count, epub_data, filename)
 	return self:_authorizedMultipart("/ereader/books", parts, "the book", "Book upload failed")
 end
 
+--- Get every active flashcard of a book, with the review switch and the fetch time.
+function ApiClient:getBookFlashcards(client_book_id)
+	return self:_authorizedGet("/ereader/books/" .. client_book_id .. "/flashcards", "book flashcards")
+end
+
+local function reviewEntryPayload(entry)
+	if entry.outcome == "suspend" then
+		return { flashcard_id = entry.flashcard_id, action = "suspend" }
+	end
+	return { flashcard_id = entry.flashcard_id, rating = entry.outcome, reviewed_at = entry.reviewed_at }
+end
+
+--- Upload queued ratings and suspends, each `{flashcard_id, outcome, reviewed_at}`, oldest first.
+function ApiClient:uploadFlashcardReviews(entries)
+	local reviews = {}
+	for _, entry in ipairs(entries) do
+		table.insert(reviews, reviewEntryPayload(entry))
+	end
+	return self:_authorizedPost("/ereader/flashcard_reviews", { reviews = reviews }, "flashcard reviews")
+end
+
 local function unixToISO8601(timestamp)
 	if not timestamp then
 		return nil

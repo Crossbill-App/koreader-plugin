@@ -243,6 +243,63 @@ describe("ApiClient", function()
 		end)
 	end)
 
+	describe("getBookFlashcards", function()
+		it("fetches the book's flashcards from the ereader endpoint", function()
+			network.setGetResult(200, { review_at_session_start = true, flashcards = {} })
+
+			local code, data = clientWithToken(TOKEN):getBookFlashcards(CLIENT_BOOK_ID)
+
+			assert.are.equal(200, code)
+			assert.is_true(data.review_at_session_start)
+			assert.are.equal(
+				BASE_URL .. "/api/v1/ereader/books/" .. CLIENT_BOOK_ID .. "/flashcards",
+				network.requested[1].url
+			)
+			assert.are.equal(TOKEN, network.requested[1].token)
+		end)
+
+		it("answers a book the server does not know with its 404", function()
+			network.setGetResult(404, nil)
+
+			local code, data, err = clientWithToken(TOKEN):getBookFlashcards(CLIENT_BOOK_ID)
+
+			assert.are.equal(404, code)
+			assert.is_nil(data)
+			assert.is_nil(err)
+		end)
+	end)
+
+	describe("uploadFlashcardReviews", function()
+		it("sends a rating with its time and a suspend without one", function()
+			network.setPostResult(200, { applied = 2, ignored = 0 })
+
+			local code = clientWithToken(TOKEN):uploadFlashcardReviews({
+				{ flashcard_id = 41, outcome = "good", reviewed_at = "2026-11-30T06:00:00Z" },
+				{ flashcard_id = 42, outcome = "suspend", reviewed_at = "2026-11-30T06:01:00Z" },
+			})
+
+			assert.are.equal(200, code)
+			assert.are.equal(BASE_URL .. "/api/v1/ereader/flashcard_reviews", network.posted_json[1].url)
+			assert.are.same({
+				reviews = {
+					{ flashcard_id = 41, rating = "good", reviewed_at = "2026-11-30T06:00:00Z" },
+					{ flashcard_id = 42, action = "suspend" },
+				},
+			}, network.posted_json[1].data)
+		end)
+
+		it("keeps the status of an older server that has no such endpoint", function()
+			network.setPostResult(404, nil)
+
+			local code, _, err = clientWithToken(TOKEN):uploadFlashcardReviews({
+				{ flashcard_id = 41, outcome = "again", reviewed_at = "2026-11-30T06:00:00Z" },
+			})
+
+			assert.are.equal(404, code)
+			assert.are.equal("Upload failed: 404", err)
+		end)
+	end)
+
 	describe("getHighlights", function()
 		it("fetches the book's highlights from the ereader endpoint", function()
 			network.setGetResult(200, { items = {} })
@@ -605,6 +662,26 @@ describe("ApiClient", function()
 
 			assertRefusal(refusalRaisedBy(function()
 				return client:uploadReadingSessions(CLIENT_BOOK_ID, {})
+			end))
+		end)
+
+		it("raises it out of a refused flashcard fetch the same way", function()
+			network.setGetResult(426, REFUSAL)
+			local client = clientWithToken(TOKEN)
+
+			assertRefusal(refusalRaisedBy(function()
+				return client:getBookFlashcards(CLIENT_BOOK_ID)
+			end))
+		end)
+
+		it("raises it out of a refused flashcard review upload the same way", function()
+			network.setPostResult(426, REFUSAL)
+			local client = clientWithToken(TOKEN)
+
+			assertRefusal(refusalRaisedBy(function()
+				return client:uploadFlashcardReviews({
+					{ flashcard_id = 41, outcome = "good", reviewed_at = "2026-11-30T06:00:00Z" },
+				})
 			end))
 		end)
 
