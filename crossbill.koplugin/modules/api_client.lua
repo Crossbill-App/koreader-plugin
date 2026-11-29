@@ -19,6 +19,7 @@ never arrived is: no status, and an error saying which call it was.
 ]]
 
 local AuthFailed = require("modules/auth_failed")
+local FlashcardOutcome = require("modules/flashcard_outcome")
 local Iso8601 = require("modules/iso8601")
 local Network = require("modules/network")
 local UpgradeRequired = require("modules/upgrade_required")
@@ -363,8 +364,8 @@ function ApiClient:getBookFlashcards(client_book_id)
 end
 
 local function reviewEntryPayload(entry)
-	if entry.outcome == "suspend" then
-		return { flashcard_id = entry.flashcard_id, action = "suspend" }
+	if entry.outcome == FlashcardOutcome.SUSPEND then
+		return { flashcard_id = entry.flashcard_id, action = FlashcardOutcome.SUSPEND }
 	end
 	return { flashcard_id = entry.flashcard_id, rating = entry.outcome, reviewed_at = entry.reviewed_at }
 end

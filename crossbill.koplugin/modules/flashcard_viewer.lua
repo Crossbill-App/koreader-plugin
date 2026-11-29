@@ -22,6 +22,7 @@ local ButtonTable = require("ui/widget/buttontable")
 local CenterContainer = require("ui/widget/container/centercontainer")
 local Device = require("device")
 local FlashcardFormat = require("modules/flashcard_format")
+local FlashcardOutcome = require("modules/flashcard_outcome")
 local FrameContainer = require("ui/widget/container/framecontainer")
 local Geom = require("ui/geometry")
 local GestureRange = require("ui/gesturerange")
@@ -123,7 +124,7 @@ end
 
 function FlashcardViewer:_ratingRow(card)
 	local row = {}
-	for _, rating in ipairs(FlashcardFormat.RATINGS) do
+	for _, rating in ipairs(FlashcardOutcome.RATINGS) do
 		table.insert(row, {
 			text = FlashcardFormat.ratingLabel(rating, card.intervals and card.intervals[rating]),
 			callback = function()

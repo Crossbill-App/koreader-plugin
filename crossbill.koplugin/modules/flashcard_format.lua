@@ -6,7 +6,6 @@ labels with their interval previews, and the notices around it. Pure string
 work kept apart from `modules/flashcard_viewer`, so it is tested on its own.
 
 Public API:
-  FlashcardFormat.RATINGS                     -> { "again", "hard", "good", "easy" }
   FlashcardFormat.title(position, total)      -> string
   FlashcardFormat.html(card, revealed)        -> string
   FlashcardFormat.interval(seconds)           -> string|nil
@@ -19,8 +18,6 @@ local HtmlText = require("modules/html_text")
 local _ = require("gettext")
 
 local FlashcardFormat = {}
-
-FlashcardFormat.RATINGS = { "again", "hard", "good", "easy" }
 
 FlashcardFormat.SHOW_ANSWER = _("Show answer")
 FlashcardFormat.SUSPEND = _("Suspend")

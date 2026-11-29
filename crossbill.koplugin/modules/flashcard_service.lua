@@ -22,7 +22,7 @@ Public API:
   FlashcardService:markShown(client_book_id)
 ]]
 
-local FlashcardFormat = require("modules/flashcard_format")
+local FlashcardOutcome = require("modules/flashcard_outcome")
 local Iso8601 = require("modules/iso8601")
 local JsonValue = require("modules/json_value")
 local Log = require("modules/log")
@@ -38,13 +38,7 @@ local AUTO_SHOW_INTERVAL_SECONDS = 8 * 3600
 -- hold the page for the sync's 15 and 60 seconds.
 local REFRESH_BLOCK_TIMEOUT = 5
 local REFRESH_TOTAL_TIMEOUT = 10
-local RATINGS = FlashcardFormat.RATINGS
-local SUSPEND = "suspend"
-
-local IS_RATING = {}
-for _, rating in ipairs(RATINGS) do
-	IS_RATING[rating] = true
-end
+local RATINGS = FlashcardOutcome.RATINGS
 
 --- Create a service over a flashcard store, an api client and a clock (os.time by default).
 function FlashcardService:new(deps)
@@ -214,7 +208,7 @@ end
 
 --- Queue a rating ("again", "hard", "good" or "easy") made on the device.
 function FlashcardService:recordRating(client_book_id, flashcard_id, rating)
-	if not IS_RATING[rating] then
+	if not FlashcardOutcome.isRating(rating) then
 		log.warn("Refusing to queue an unknown rating:", tostring(rating))
 		return false
 	end
@@ -223,7 +217,7 @@ end
 
 --- Queue a suspend made on the device.
 function FlashcardService:recordSuspend(client_book_id, flashcard_id)
-	return self:_queue(client_book_id, flashcard_id, SUSPEND)
+	return self:_queue(client_book_id, flashcard_id, FlashcardOutcome.SUSPEND)
 end
 
 --- Whether a review opened by itself for the book in the last 8 hours.
