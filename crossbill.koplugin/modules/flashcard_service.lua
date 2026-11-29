@@ -22,6 +22,7 @@ Public API:
   FlashcardService:markShown(client_book_id)
 ]]
 
+local FlashcardFormat = require("modules/flashcard_format")
 local Iso8601 = require("modules/iso8601")
 local JsonValue = require("modules/json_value")
 local Log = require("modules/log")
@@ -37,16 +38,12 @@ local AUTO_SHOW_INTERVAL_SECONDS = 8 * 3600
 -- hold the page for the sync's 15 and 60 seconds.
 local REFRESH_BLOCK_TIMEOUT = 5
 local REFRESH_TOTAL_TIMEOUT = 10
-local RATINGS = { "again", "hard", "good", "easy" }
+local RATINGS = FlashcardFormat.RATINGS
 local SUSPEND = "suspend"
 
-local function isRating(value)
-	for _, rating in ipairs(RATINGS) do
-		if rating == value then
-			return true
-		end
-	end
-	return false
+local IS_RATING = {}
+for _, rating in ipairs(RATINGS) do
+	IS_RATING[rating] = true
 end
 
 --- Create a service over a flashcard store, an api client and a clock (os.time by default).
@@ -221,7 +218,7 @@ end
 
 --- Queue a rating ("again", "hard", "good" or "easy") made on the device.
 function FlashcardService:recordRating(client_book_id, flashcard_id, rating)
-	if not isRating(rating) then
+	if not IS_RATING[rating] then
 		log.warn("Refusing to queue an unknown rating:", tostring(rating))
 		return false
 	end
