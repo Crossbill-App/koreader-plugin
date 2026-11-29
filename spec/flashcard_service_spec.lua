@@ -266,6 +266,18 @@ describe("FlashcardService", function()
 			assert.are.same({ "1:good" }, outcomesOf(store:pendingEntries(1000)))
 		end)
 
+		it("stops at a chunk the store would not mark uploaded, rather than send it again", function()
+			store.fails_at = "markUploadedThrough"
+			-- The 500 ends the loop a resend would otherwise never leave.
+			local api = apiAnswering(nil, { 200, 500 })
+			local service = serviceWith(api)
+			service:recordRating(BOOK, 1, "good")
+
+			assert.is_false(service:uploadPending())
+
+			assert.are.equal(1, #api.uploaded)
+		end)
+
 		it("keeps the chunks after a failed one queued", function()
 			local api = apiAnswering(nil, { 200, 500 })
 			local service = serviceWith(api)
