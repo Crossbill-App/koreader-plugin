@@ -154,6 +154,55 @@ describe("FlashcardService", function()
 			assert.is_nil(cached.chapter_name)
 		end)
 
+		it("falls back to the device clock for a JSON null fetch time", function()
+			local fetched = response({})
+			fetched.fetched_at = JSON_NULL
+			local service = serviceWith(apiAnswering({ { 200, fetched } }))
+
+			assert.is_true(service:refreshBook(BOOK))
+
+			assert.are.equal(clock, store:getFetchMeta(BOOK).fetched_at)
+		end)
+
+		it("reads a JSON null review switch as off", function()
+			local fetched = response({ card(1) })
+			fetched.review_at_session_start = JSON_NULL
+			local service = serviceWith(apiAnswering({ { 200, fetched } }))
+
+			assert.is_true(service:refreshBook(BOOK))
+
+			assert.is_false(store:getFetchMeta(BOOK).review_at_session_start)
+		end)
+
+		it("caches no cards for a JSON null card list", function()
+			local service = serviceWith(apiAnswering({ { 200, response(JSON_NULL) } }))
+
+			assert.is_true(service:refreshBook(BOOK))
+
+			assert.are.same({}, store:getBook(BOOK))
+		end)
+
+		it("reads JSON null previews as none", function()
+			local service = serviceWith(apiAnswering({ { 200, response({ card(1, nil, { previews = JSON_NULL }) }) } }))
+
+			assert.is_true(service:refreshBook(BOOK))
+
+			assert.are.same({}, store:getBook(BOOK)[1].previews)
+		end)
+
+		it("reads one JSON null preview as absent and keeps the others", function()
+			local some_previews = previews()
+			some_previews.good = JSON_NULL
+			local service =
+				serviceWith(apiAnswering({ { 200, response({ card(1, nil, { previews = some_previews }) }) } }))
+
+			assert.is_true(service:refreshBook(BOOK))
+
+			local cached = store:getBook(BOOK)[1].previews
+			assert.is_nil(cached.good)
+			assert.are.equal(FETCHED_AT_EPOCH + DAY, cached.hard)
+		end)
+
 		it("skips a card with no id, question or answer and keeps the rest", function()
 			local service = serviceWith(apiAnswering({
 				{ 200, response({ card(1), card(JSON_NULL), card(3, nil, { question = JSON_NULL }), card(4) }) },
