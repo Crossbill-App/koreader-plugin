@@ -19,6 +19,7 @@ never arrived is: no status, and an error saying which call it was.
 ]]
 
 local AuthFailed = require("modules/auth_failed")
+local Iso8601 = require("modules/iso8601")
 local Network = require("modules/network")
 local UpgradeRequired = require("modules/upgrade_required")
 local Log = require("modules/log")
@@ -377,18 +378,6 @@ function ApiClient:uploadFlashcardReviews(entries)
 	return self:_authorizedPost("/ereader/flashcard_reviews", { reviews = reviews }, "flashcard reviews")
 end
 
-local function unixToISO8601(timestamp)
-	if not timestamp then
-		return nil
-	end
-	-- Convert to number (handles LuaJIT cdata int64 from SQLite)
-	local ts = tonumber(timestamp)
-	if not ts then
-		return nil
-	end
-	return os.date("!%Y-%m-%dT%H:%M:%SZ", ts)
-end
-
 --- Upload reading sessions to the server for a single book
 -- @param client_book_id string The client-side book ID (hash of title|author)
 -- @param sessions table Array of session records from SessionTracker
@@ -400,8 +389,8 @@ function ApiClient:uploadReadingSessions(client_book_id, sessions)
 	local api_sessions = {}
 	for _, session in ipairs(sessions) do
 		local api_session = {
-			start_time = unixToISO8601(session.start_time),
-			end_time = unixToISO8601(session.end_time),
+			start_time = Iso8601.fromEpoch(session.start_time),
+			end_time = Iso8601.fromEpoch(session.end_time),
 			device_id = session.device_id,
 			start_page = session.start_page and tonumber(session.start_page) or 0,
 			end_page = session.end_page and tonumber(session.end_page) or 0,
@@ -424,7 +413,7 @@ function ApiClient:uploadReadingSessions(client_book_id, sessions)
 				api_session.page_views[i] = {
 					start_xpoint = page_view.start_xpoint,
 					end_xpoint = page_view.end_xpoint,
-					shown_at = unixToISO8601(page_view.shown_at),
+					shown_at = Iso8601.fromEpoch(page_view.shown_at),
 					-- tonumber, as for the times: SQLite hands back cdata int64
 					duration_seconds = tonumber(page_view.duration_seconds),
 				}
