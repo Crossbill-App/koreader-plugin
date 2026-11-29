@@ -11,9 +11,10 @@ the next fetch of its book replaces the cache with due times that know about it.
 
 Public API:
   FlashcardService:new({ store, api_client, now })
-  FlashcardService:uploadPending() -> ok, uploaded_count
+  FlashcardService:uploadPending() -> ok
   FlashcardService:refreshBook(client_book_id) -> ok
-  FlashcardService:refreshIfOnline(client_book_id) -> ok
+  FlashcardService:syncBook(client_book_id) -> ok
+  FlashcardService:refreshIfOnline(client_book_id)
   FlashcardService:dueCards(client_book_id) -> cards
   FlashcardService:recordRating(client_book_id, flashcard_id, rating) -> ok
   FlashcardService:recordSuspend(client_book_id, flashcard_id) -> ok
@@ -110,16 +111,14 @@ end
 
 --- Upload every queued entry from every book, oldest first, in chunks the server accepts.
 function FlashcardService:uploadPending()
-	local uploaded = 0
 	while true do
 		local entries = self.store:pendingEntries(MAX_ENTRIES_PER_UPLOAD)
 		if #entries == 0 then
-			return true, uploaded
+			return true
 		end
 		if not self:_uploadChunk(entries) then
-			return false, uploaded
+			return false
 		end
-		uploaded = uploaded + #entries
 	end
 end
 
@@ -143,23 +142,26 @@ function FlashcardService:refreshBook(client_book_id)
 	})
 end
 
---- Upload the queue and refresh a book only when already online; any failure leaves the cache.
+--- Upload the queue, then refresh the book, so the due times it brings back already reflect the queue.
+function FlashcardService:syncBook(client_book_id)
+	self:uploadPending()
+	return self:refreshBook(client_book_id)
+end
+
+--- Sync the book only when already online, under short timeouts; any failure leaves the cache.
 function FlashcardService:refreshIfOnline(client_book_id)
 	if not Network.isConnected() then
-		return false
+		return
 	end
 
 	-- Called from a KOReader event handler with nothing around it to catch a
 	-- raise, the server's refusal included; the next sync reports that one.
-	local ok, refreshed = pcall(Network.withTimeouts, REFRESH_BLOCK_TIMEOUT, REFRESH_TOTAL_TIMEOUT, function()
-		self:uploadPending()
-		return self:refreshBook(client_book_id)
+	local ok, err = pcall(Network.withTimeouts, REFRESH_BLOCK_TIMEOUT, REFRESH_TOTAL_TIMEOUT, function()
+		self:syncBook(client_book_id)
 	end)
 	if not ok then
-		log.warn("Flashcard refresh failed:", tostring(refreshed))
-		return false
+		log.warn("Flashcard refresh failed:", tostring(err))
 	end
-	return refreshed
 end
 
 local function isDue(card, now)
@@ -233,7 +235,7 @@ end
 
 --- Record that a review opened by itself for the book now.
 function FlashcardService:markShown(client_book_id)
-	return self.store:setShownAt(client_book_id, self.now())
+	self.store:setShownAt(client_book_id, self.now())
 end
 
 return FlashcardService

@@ -277,10 +277,8 @@ describe("FlashcardService", function()
 			service:recordSuspend(OTHER_BOOK, 2)
 			service:recordRating(BOOK, 3, "again")
 
-			local ok, uploaded = service:uploadPending()
+			assert.is_true(service:uploadPending())
 
-			assert.is_true(ok)
-			assert.are.equal(3, uploaded)
 			assert.are.same({ "1:good", "2:suspend", "3:again" }, outcomesOf(api.uploaded[1]))
 			assert.are.equal(3, #store.entries)
 			assert.are.same({}, store:pendingEntries(1000))
@@ -329,12 +327,46 @@ describe("FlashcardService", function()
 				service:recordRating(BOOK, id, "good")
 			end
 
-			local ok, uploaded = service:uploadPending()
+			assert.is_false(service:uploadPending())
 
-			assert.is_false(ok)
-			assert.are.equal(1000, uploaded)
 			assert.are.equal(500, #store:pendingEntries(1000))
 			assert.are.equal(1001, store:pendingEntries(1)[1].flashcard_id)
+		end)
+	end)
+
+	local function apiRecordingSteps(steps)
+		return {
+			uploadFlashcardReviews = function()
+				table.insert(steps, { step = "upload", timeouts = network.timeouts })
+				return 200, { applied = 1, ignored = 0 }
+			end,
+			getBookFlashcards = function()
+				table.insert(steps, { step = "fetch", timeouts = network.timeouts })
+				return 200, response({ card(1) })
+			end,
+		}
+	end
+
+	describe("syncBook", function()
+		it("uploads the queue before it fetches the book", function()
+			local steps = {}
+			local service = serviceWith(apiRecordingSteps(steps))
+			service:recordRating(OTHER_BOOK, 5, "easy")
+
+			assert.is_true(service:syncBook(BOOK))
+
+			assert.are.same({ { step = "upload" }, { step = "fetch" } }, steps)
+			assert.are.same({ 1 }, idsOf(store:getBook(BOOK)))
+		end)
+
+		it("still refreshes the book when the upload failed", function()
+			local api = apiAnswering({ { 200, response({ card(1) }) } }, { 500 })
+			local service = serviceWith(api)
+			service:recordRating(BOOK, 2, "good")
+
+			assert.is_true(service:syncBook(BOOK))
+
+			assert.are.same({ BOOK }, api.fetched)
 		end)
 	end)
 
@@ -344,63 +376,22 @@ describe("FlashcardService", function()
 			local service = serviceWith(api)
 			service:recordRating(BOOK, 1, "good")
 
-			assert.is_false(service:refreshIfOnline(BOOK))
+			service:refreshIfOnline(BOOK)
 
 			assert.are.same({}, api.uploaded)
 			assert.are.same({}, api.fetched)
 		end)
 
-		it("uploads the queue, then refreshes the book, when online", function()
-			network.connected = true
-			local api = apiAnswering({ { 200, response({ card(1) }) } })
-			local service = serviceWith(api)
-			service:recordRating(OTHER_BOOK, 5, "easy")
-
-			assert.is_true(service:refreshIfOnline(BOOK))
-
-			assert.are.equal(1, #api.uploaded)
-			assert.are.same({ BOOK }, api.fetched)
-			assert.are.same({ 1 }, idsOf(store:getBook(BOOK)))
-		end)
-
-		it("uploads the queue before it fetches the book", function()
+		it("syncs the book online, every request under the short timeouts", function()
 			network.connected = true
 			local steps = {}
-			local service = serviceWith({
-				uploadFlashcardReviews = function()
-					table.insert(steps, "upload")
-					return 200, { applied = 1, ignored = 0 }
-				end,
-				getBookFlashcards = function()
-					table.insert(steps, "fetch")
-					return 200, response({})
-				end,
-			})
+			local service = serviceWith(apiRecordingSteps(steps))
 			service:recordRating(BOOK, 1, "good")
 
 			service:refreshIfOnline(BOOK)
 
-			assert.are.same({ "upload", "fetch" }, steps)
-		end)
-
-		it("bounds every request it makes by the short timeouts", function()
-			network.connected = true
-			local seen = {}
-			local service = serviceWith({
-				uploadFlashcardReviews = function()
-					table.insert(seen, network.timeouts)
-					return 200, { applied = 1, ignored = 0 }
-				end,
-				getBookFlashcards = function()
-					table.insert(seen, network.timeouts)
-					return 200, response({})
-				end,
-			})
-			service:recordRating(BOOK, 1, "good")
-
-			service:refreshIfOnline(BOOK)
-
-			assert.are.same({ { block = 5, total = 10 }, { block = 5, total = 10 } }, seen)
+			local short = { block = 5, total = 10 }
+			assert.are.same({ { step = "upload", timeouts = short }, { step = "fetch", timeouts = short } }, steps)
 			assert.is_nil(network.timeouts)
 		end)
 
@@ -415,7 +406,9 @@ describe("FlashcardService", function()
 				end,
 			})
 
-			assert.is_false(service:refreshIfOnline(BOOK))
+			assert.has_no.errors(function()
+				service:refreshIfOnline(BOOK)
+			end)
 
 			assert.are.same({ 9 }, idsOf(store:getBook(BOOK)))
 		end)

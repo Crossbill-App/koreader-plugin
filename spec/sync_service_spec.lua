@@ -634,22 +634,15 @@ describe("SyncService", function()
 		describe("the flashcards of the book it syncs", function()
 			local A_HIGHLIGHT = { drawer = "lighten", text = "a passage" }
 
-			--- Build a flashcard service recording its calls into a shared log
-			-- @param steps table The log, shared with the other stand-ins
-			-- @param opts table|nil upload_fails, upload_throws, refresh_fails
 			local function flashcardsLogging(steps, opts)
 				opts = opts or {}
 				return {
-					uploadPending = function()
-						if opts.upload_throws then
-							error(opts.upload_throws, 0)
+					syncBook = function(_, client_book_id)
+						if opts.throws then
+							error(opts.throws, 0)
 						end
-						table.insert(steps, "upload flashcard reviews")
-						return not opts.upload_fails, 0
-					end,
-					refreshBook = function(_, client_book_id)
-						table.insert(steps, "refresh flashcards of " .. client_book_id)
-						return not opts.refresh_fails
+						table.insert(steps, "sync flashcards of " .. client_book_id)
+						return not opts.fails
 					end,
 				}
 			end
@@ -674,7 +667,7 @@ describe("SyncService", function()
 				}
 			end
 
-			it("uploads the queue, then refreshes the book, between the sessions and the digests", function()
+			it("syncs the book's flashcards between the sessions and the digests", function()
 				local steps = {}
 				local service = serviceFor(apiForSyncBook(), {
 					highlight_importer = importerReturning({ inserted = 0 }),
@@ -687,38 +680,30 @@ describe("SyncService", function()
 
 				assert.are.same({
 					"upload sessions",
-					"upload flashcard reviews",
-					"refresh flashcards of " .. CLIENT_BOOK_ID,
+					"sync flashcards of " .. CLIENT_BOOK_ID,
 					"refresh digests",
 				}, steps)
 			end)
 
-			it(
-				"still refreshes the book's cards when the upload failed, and the digests after a failed refresh",
-				function()
-					local steps = {}
-					local service = serviceFor(apiForSyncBook(), {
-						highlight_importer = importerReturning({ inserted = 0 }),
-						flashcard_service = flashcardsLogging(steps, { upload_fails = true, refresh_fails = true }),
-						digest_service = digestsLogging(steps),
-					})
+			it("still refreshes the digests after a failed flashcard step", function()
+				local steps = {}
+				local service = serviceFor(apiForSyncBook(), {
+					highlight_importer = importerReturning({ inserted = 0 }),
+					flashcard_service = flashcardsLogging(steps, { fails = true }),
+					digest_service = digestsLogging(steps),
+				})
 
-					local result = service:syncBook(bookFor({ A_HIGHLIGHT }))
+				local result = service:syncBook(bookFor({ A_HIGHLIGHT }))
 
-					assert.is_true(result.success)
-					assert.are.same({
-						"upload flashcard reviews",
-						"refresh flashcards of " .. CLIENT_BOOK_ID,
-						"refresh digests",
-					}, steps)
-				end
-			)
+				assert.is_true(result.success)
+				assert.are.same({ "sync flashcards of " .. CLIENT_BOOK_ID, "refresh digests" }, steps)
+			end)
 
 			it("never fails the sync over the flashcards", function()
 				local steps = {}
 				local service = serviceFor(apiForSyncBook(), {
 					highlight_importer = importerReturning({ inserted = 0 }),
-					flashcard_service = flashcardsLogging(steps, { upload_throws = "flashcard store exploded" }),
+					flashcard_service = flashcardsLogging(steps, { throws = "flashcard store exploded" }),
 					digest_service = digestsLogging(steps),
 				})
 
@@ -732,7 +717,7 @@ describe("SyncService", function()
 				local refusal = UpgradeRequired.new()
 				local service = serviceFor(apiForSyncBook(), {
 					highlight_importer = importerReturning({ inserted = 0 }),
-					flashcard_service = flashcardsLogging({}, { upload_throws = refusal }),
+					flashcard_service = flashcardsLogging({}, { throws = refusal }),
 				})
 
 				local result = service:syncBook(bookFor({ A_HIGHLIGHT }))

@@ -346,15 +346,13 @@ function SyncService:_refreshDigest(client_book_id)
 	end)
 end
 
--- The upload goes first so the due times the fetch brings back already reflect it.
 function SyncService:_syncFlashcards(client_book_id)
 	if not self.flashcard_service then
 		return
 	end
 
 	self:_bookkeeping("Error syncing flashcards", function()
-		self.flashcard_service:uploadPending()
-		if not self.flashcard_service:refreshBook(client_book_id) then
+		if not self.flashcard_service:syncBook(client_book_id) then
 			log.warn("Flashcard refresh skipped")
 		end
 	end)
