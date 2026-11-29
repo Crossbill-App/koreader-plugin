@@ -36,7 +36,7 @@ FlashcardService.__index = FlashcardService
 local MAX_ENTRIES_PER_UPLOAD = 1000
 local RECENT_SECONDS = 8 * 3600
 -- The book-open refresh runs on the UI thread, so a server that hangs must not
--- hold the page for the sync's 15 and 60 seconds.
+-- hold the page for as long as a sync may wait.
 local REFRESH_BLOCK_TIMEOUT = 5
 local REFRESH_TOTAL_TIMEOUT = 10
 local RATINGS = FlashcardOutcome.RATINGS

@@ -51,7 +51,7 @@ end
 --- A card's body: its chapter when it has one, the question, and the answer once revealed.
 function FlashcardFormat.html(card, revealed)
 	local parts = {}
-	if type(card.chapter_name) == "string" and card.chapter_name ~= "" then
+	if card.chapter_name and card.chapter_name ~= "" then
 		table.insert(parts, paragraph("chapter", card.chapter_name))
 	end
 	table.insert(parts, paragraph("question", card.question))

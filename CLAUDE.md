@@ -151,24 +151,24 @@ to serve this plugin version travels out of them.
 
 At book open, `FlashcardService` uploads the queue and refreshes the book the
 same way, but only when the device is already online and, by the device clock,
-the book was neither fetched (by a sync or an earlier book open) nor reviewed
-by itself in the last 8 hours; a clock set back before either time holds
-nothing off. It never turns Wi-Fi on, and any failure leaves the cache. It runs
-on the UI thread, so its requests get 5 s to stall and 10 s in all rather than
-the sync's 15 s and 60 s. A sync is never held off: it always uploads and
-fetches. The review
-then opens by itself, a tick after the page paints, at book open or on waking
-from sleep, when the book's `review_at_session_start` is on, a card is new or
-due by the device clock, and no review opened by itself for that book in the
-last 8 hours. On PocketBook, KOReader may send no Resume after the device's own
-sleep (`frontend/device/pocketbook/device.lua` at v2026.07.1, lines 211-223,
-emits Resume only for EVT_FOREGROUND or EVT_SHOW after EVT_HIDE or
-EVT_BACKGROUND), so there the review may open by itself only at book open.
-The "Review flashcards" menu entry and gesture open the same popup on demand,
-whatever the switch says, and do not start the 8 hours. Each rating or suspend
-is queued in SQLite the moment it is pressed, with the device time as UTC ISO
-8601; the committed write is durable in the write-ahead log, so the store is
-checkpointed once, when the popup closes, rather than after every tap.
+the book was neither fetched (by a sync or an earlier book open) nor reviewed by
+itself in the last 8 hours; a clock set back before either time holds nothing
+off. It never turns Wi-Fi on, and any failure leaves the cache. It runs on the
+UI thread, so its requests get the service's short `REFRESH_BLOCK_TIMEOUT` and
+`REFRESH_TOTAL_TIMEOUT` rather than the sync's `Network` defaults. A sync is
+never held off: it always uploads and fetches. The review then opens by itself,
+a tick after the page paints, at book open or on waking from sleep, when the
+book's `review_at_session_start` is on, a card is new or due by the device
+clock, and no review opened by itself for that book in the last 8 hours. On
+PocketBook, KOReader may send no Resume after the device's own sleep
+(`frontend/device/pocketbook/device.lua` at v2026.07.1 emits Resume only for
+EVT_FOREGROUND or EVT_SHOW after EVT_HIDE or EVT_BACKGROUND), so there the
+review may open by itself only at book open. The "Review flashcards" menu entry
+and gesture open the same popup on demand, whatever the switch says, and do not
+start the 8 hours. Each rating or suspend is queued in SQLite the moment it is
+pressed, with the device time as UTC ISO 8601; the committed write is durable in
+the write-ahead log, so the store is checkpointed once, when the popup closes,
+rather than after every tap.
 
 **Book identification:**
 

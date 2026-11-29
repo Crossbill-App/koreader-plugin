@@ -29,9 +29,11 @@ describe("FlashcardFormat", function()
 		end)
 
 		it("leaves the chapter line out of a card without one", function()
-			local html = FlashcardFormat.html({ question = "Q", answer = "A", chapter_name = function() end }, false)
-
-			assert.are.equal('<p class="question">Q</p>', html)
+			assert.are.equal('<p class="question">Q</p>', FlashcardFormat.html({ question = "Q", answer = "A" }, false))
+			assert.are.equal(
+				'<p class="question">Q</p>',
+				FlashcardFormat.html({ question = "Q", answer = "A", chapter_name = "" }, false)
+			)
 		end)
 
 		it("escapes markup in the card's text", function()

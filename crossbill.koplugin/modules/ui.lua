@@ -23,24 +23,23 @@ local Log = require("modules/log")
 local log = Log.forModule("UI")
 local _ = require("gettext")
 
--- The rich HTML viewer pulls in several KOReader widgets. On an exotic build
--- where one of those requires is unavailable, we fall back to a plain-text
--- TextViewer, so load it protectively and treat a failure as "not available".
-local ok_viewer, DigestViewer = pcall(function()
-	return require("modules/digest_viewer")
-end)
-if not ok_viewer then
-	log.warn("digest HTML viewer unavailable: " .. tostring(DigestViewer))
-	DigestViewer = nil
+-- The viewers pull in several KOReader widgets, any of which an exotic build
+-- may lack; a viewer that fails to load is treated as not available.
+local function optionalViewer(label, load)
+	local ok, viewer = pcall(load)
+	if not ok then
+		log.warn(label .. " unavailable: " .. tostring(viewer))
+		return nil
+	end
+	return viewer
 end
 
-local ok_flashcards, FlashcardViewer = pcall(function()
+local DigestViewer = optionalViewer("digest HTML viewer", function()
+	return require("modules/digest_viewer")
+end)
+local FlashcardViewer = optionalViewer("flashcard viewer", function()
 	return require("modules/flashcard_viewer")
 end)
-if not ok_flashcards then
-	log.warn("flashcard viewer unavailable: " .. tostring(FlashcardViewer))
-	FlashcardViewer = nil
-end
 
 local UI = {}
 
