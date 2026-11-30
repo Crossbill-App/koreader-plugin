@@ -169,7 +169,6 @@ describe("ApiClient", function()
 					device_id = "device-1",
 					start_page = 10,
 					end_page = 15,
-					position_type = "xpointer",
 					start_position = "/body/div[1]/p[1]",
 					end_position = "/body/div[1]/p[50]",
 				},
@@ -199,7 +198,6 @@ describe("ApiClient", function()
 				{
 					start_time = 1700000000,
 					end_time = 1700003600,
-					position_type = "xpointer",
 					start_position = "/body/div[1]/p[1]",
 					end_position = "/body/div[1]/p[50]",
 					page_views = {
@@ -232,7 +230,6 @@ describe("ApiClient", function()
 				{
 					start_time = 1700000000,
 					end_time = 1700003600,
-					position_type = "xpointer",
 					start_position = "/body/div[1]/p[1]",
 					end_position = "/body/div[1]/p[50]",
 					page_views = {},

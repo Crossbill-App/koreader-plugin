@@ -3,8 +3,8 @@ Session Tracker Module for Crossbill Sync
 
 Decides what a reading session is: when one starts, where the reader had got to
 when it stopped, and when a gap means it stopped long before anyone noticed.
-Device-independent position data (XPointers for reflowable docs, page numbers
-for fixed-layout docs) is what it records, for later sync and analytics.
+Positions are XPointers, which do not depend on the device's layout, and are
+what it records for later sync and analytics.
 
 Where the sessions are kept is `modules/session_store`'s business, and it
 arrives as a dependency: specs stand an in-memory store in its place, so none of
@@ -98,24 +98,19 @@ function SessionTracker:close()
 end
 
 --- Capture current reading position from document
--- `modules/document_support` keeps the plugin inert on anything but an EPUB,
--- but an EPUB is not always reflowable: KOReader can open one with MuPDF
--- ("Open with..."), and then it is a paged document with no XPointer to give.
--- Such a session records its page instead, the way the highlight importer
--- declines to pull for the same book. The page is read before the XPointer,
--- so a document that cannot answer the second still keeps the first.
+-- The page is read before the XPointer, so a document that cannot answer the
+-- second still keeps the first.
 -- @param document The document object
 -- @param ui The UI object
--- @return table Position data {type, position, page, xpointer}, where
---   xpointer is what crengine answered for the screen's start, nil when the
---   document has none to give
+-- @return table Position data {position, page, xpointer}, where xpointer is
+--   what crengine answered for the screen's start, nil when it gave none, and
+--   position is that XPointer or "0" in its place
 function SessionTracker:_capturePosition(document, ui)
 	if not document then
 		return nil
 	end
 
 	local position_data = {
-		type = "page",
 		position = "0",
 		page = 0,
 	}
@@ -126,14 +121,6 @@ function SessionTracker:_capturePosition(document, ui)
 			position_data.page = page
 		end
 
-		local has_pages = document.info and document.info.has_pages
-		if has_pages then
-			position_data.position = tostring(page or 1)
-			position_data.page = page or 1
-			return
-		end
-
-		position_data.type = "xpointer"
 		position_data.xpointer = document:getXPointer()
 		position_data.position = position_data.xpointer or position_data.position
 	end)
@@ -149,10 +136,9 @@ end
 -- The start is where the screen's text begins and the end is where the next
 -- screen's begins, so a Page View covers exactly the text that was shown.
 --
--- Three screens are not Page Views. Scroll mode has no pages to view, and the
--- reader does not read in it. An EPUB opened with MuPDF has pages but no
--- XPointer to start from. And on the book's last page there is no next screen
--- to end at, while crengine has no XPointer for the end of the book.
+-- Two screens are not Page Views. Scroll mode has no pages to view, and the
+-- reader does not read in it. And on the book's last page there is no next
+-- screen to end at, while crengine has no XPointer for the end of the book.
 -- @param document The document object
 -- @param ui The UI object
 -- @param page number The page on screen
@@ -280,7 +266,6 @@ function SessionTracker:startSession(document, ui)
 		start_time = now,
 		start_position = position.position,
 		start_page = position.page,
-		position_type = position.type,
 		-- These will be updated as reading progresses
 		current_position = position.position,
 		current_page = position.page,
@@ -361,7 +346,6 @@ function SessionTracker:_saveSession(session, end_time, end_position, end_page, 
 			book_hash = session.book_hash,
 			start_time = session.start_time,
 			end_time = end_time,
-			position_type = session.position_type,
 			start_position = session.start_position,
 			end_position = end_position,
 			start_page = session.start_page,

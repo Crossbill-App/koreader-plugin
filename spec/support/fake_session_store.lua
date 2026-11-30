@@ -96,7 +96,6 @@ local UNSYNCED_COLUMNS = {
 	"id",
 	"start_time",
 	"end_time",
-	"position_type",
 	"start_position",
 	"end_position",
 	"start_page",
