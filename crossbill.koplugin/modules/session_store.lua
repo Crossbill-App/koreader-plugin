@@ -24,6 +24,10 @@ SessionStore.__index = SessionStore
 local DB_FILENAME = PluginIdentity.namespace .. "_sessions.sqlite3"
 
 -- Database schema
+--
+-- book_title, book_author, duration_seconds and total_pages are written by
+-- nothing and read by nothing. They stay because readers' databases have them,
+-- and SQLite drops a column only by rebuilding its table.
 local SCHEMA = [[
 CREATE TABLE IF NOT EXISTS sessions (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -71,16 +75,16 @@ local MIGRATIONS = {
 
 local INSERT_SESSION = [[
 INSERT INTO sessions (
-    book_file, book_hash, book_title, book_author,
-    start_time, end_time, duration_seconds,
+    book_file, book_hash,
+    start_time, end_time,
     position_type, start_position, end_position,
-    start_page, end_page, total_pages,
+    start_page, end_page,
     device_id
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ]]
 
--- Only what the upload sends, plus the id the sync marks synced by. The rest of
--- a row is written for the record and read by nothing.
+-- Only what the upload sends, plus the id the sync marks synced by. The book's
+-- file path is written for the record and read by nothing.
 local SELECT_UNSYNCED_FOR_BOOK = [[
 SELECT id, start_time, end_time,
        position_type, start_position, end_position,
@@ -149,17 +153,13 @@ function SessionStore:saveSession(session)
 			SqliteStore.binds(
 				session.book_file,
 				session.book_hash,
-				session.book_title,
-				session.book_author,
 				session.start_time,
 				session.end_time,
-				session.duration_seconds,
 				session.position_type,
 				session.start_position,
 				session.end_position,
 				session.start_page,
 				session.end_page,
-				session.total_pages,
 				session.device_id
 			)
 		)

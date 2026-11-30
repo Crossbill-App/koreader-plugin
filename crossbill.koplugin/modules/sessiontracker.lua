@@ -15,7 +15,6 @@ arrives the same way, because a gap is read off it.
 local Log = require("modules/log")
 local log = Log.forModule("SessionTracker")
 local BookIdentity = require("modules/book_identity")
-local BookMetadata = require("modules/book_metadata")
 local DeviceIdentity = require("modules/device_identity")
 
 local SessionTracker = {}
@@ -236,17 +235,6 @@ function SessionTracker:_closePageView(session, now)
 	})
 end
 
---- Get total pages in document
--- @param document The document object
--- @return number Total pages or 0
-function SessionTracker:_getTotalPages(document)
-	if not document or not document.getPageCount then
-		return 0
-	end
-
-	return document:getPageCount() or 0
-end
-
 --- Start tracking a new reading session
 -- @param document The document object
 -- @param ui The UI object
@@ -284,57 +272,11 @@ function SessionTracker:startSession(document, ui)
 		return
 	end
 
-	-- Title and author for the session row, from the metadata extractor first
-	-- and the document's own properties second. Either reaches into a document
-	-- that may not hold what it expects -- the extractor needs doc_props, which
-	-- is missing outside normal reading -- and a session is not worth losing
-	-- over that, so each is asked under a guard and only what is still missing
-	-- is asked of the next.
-	local book_title, book_author
-	local failure
-
-	--- Fill in whichever of the title and author is still missing
-	-- @param read function Answers the title and the author, or raises
-	local function fillFrom(read)
-		if book_title and book_author then
-			return
-		end
-
-		local ok, title, author = pcall(read)
-		if not ok then
-			failure = title
-			return
-		end
-		if not book_title and title and title ~= "" then
-			book_title = title
-		end
-		if not book_author and author and author ~= "" then
-			book_author = author
-		end
-	end
-
-	if ui then
-		fillFrom(function()
-			local book_data = BookMetadata:new(ui):extractBookData() or {}
-			return book_data.title, book_data.author
-		end)
-	end
-	fillFrom(function()
-		local props = document:getProps() or {}
-		return props.title, props.authors
-	end)
-
-	if failure and (not book_title or not book_author) then
-		log.warn("Could not read the book's title and author:", failure)
-	end
-
 	local now = self.now()
 
 	self.current_session = {
 		book_file = file_path,
 		book_hash = book_hash,
-		book_title = book_title,
-		book_author = book_author,
 		start_time = now,
 		start_position = position.position,
 		start_page = position.page,
@@ -343,14 +285,13 @@ function SessionTracker:startSession(document, ui)
 		current_position = position.position,
 		current_page = position.page,
 		last_activity_time = now,
-		total_pages = self:_getTotalPages(document),
 		-- Finished Page Views, and the one on screen now
 		page_views = {},
 		open_page_view = nil,
 	}
 	self:_showScreen(self.current_session, document, ui, position.page, position.xpointer, now)
 
-	log.dbg("Started session for", book_title or file_path)
+	log.dbg("Started session for", file_path)
 end
 
 --- Update current reading position (called on every page turn)
@@ -418,17 +359,13 @@ function SessionTracker:_saveSession(session, end_time, end_position, end_page, 
 		return self.store:saveSession({
 			book_file = session.book_file,
 			book_hash = session.book_hash,
-			book_title = session.book_title,
-			book_author = session.book_author,
 			start_time = session.start_time,
 			end_time = end_time,
-			duration_seconds = duration,
 			position_type = session.position_type,
 			start_position = session.start_position,
 			end_position = end_position,
 			start_page = session.start_page,
 			end_page = end_page,
-			total_pages = session.total_pages,
 			device_id = DeviceIdentity.getDeviceId(),
 			page_views = session.page_views,
 		})

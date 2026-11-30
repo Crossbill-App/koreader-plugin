@@ -4,8 +4,6 @@ local GlobalSettingsFake = require("global_settings_fake")
 local SessionTracker = require("modules/sessiontracker")
 
 local FILE = "/books/dune.epub"
-local TITLE = "Dune"
-local AUTHOR = "Frank Herbert"
 
 -- Where the clock starts. Any fixed value will do; sessions are only ever
 -- compared against it and against each other.
@@ -54,12 +52,6 @@ local function documentAt(xpointer)
 		getXPointer = function(self)
 			return self.xpointer
 		end,
-		getProps = function()
-			return { title = TITLE, authors = AUTHOR }
-		end,
-		getPageCount = function()
-			return 412
-		end,
 	}
 end
 
@@ -81,7 +73,6 @@ end
 local function uiFor(document, page)
 	return {
 		document = document,
-		doc_props = { title = TITLE, authors = AUTHOR },
 		view = { state = { page = page } },
 	}
 end
@@ -238,12 +229,9 @@ describe("SessionTracker", function()
 			local session = store.sessions[1]
 			assert.are.equal(FILE, session.book_file)
 			assert.are.equal("md5:" .. FILE, session.book_hash)
-			assert.are.equal(TITLE, session.book_title)
-			assert.are.equal(AUTHOR, session.book_author)
 			assert.are.equal("xpointer", session.position_type)
 			assert.are.equal("/body/DocFragment[3]", session.start_position)
 			assert.are.equal(42, session.start_page)
-			assert.are.equal(412, session.total_pages)
 			assert.are.equal(START_TIME, session.start_time)
 			assert.is_true(type(session.device_id) == "string" and session.device_id ~= "")
 		end)
@@ -261,34 +249,6 @@ describe("SessionTracker", function()
 			assert.are.equal("page", session.position_type)
 			assert.are.equal("17", session.start_position)
 			assert.are.equal(17, session.start_page)
-		end)
-
-		it("records no page count for a document that cannot say how long it is", function()
-			local tracker, store, clock = trackerWith()
-			local document = documentAt("/body/DocFragment[1]")
-			document.getPageCount = nil
-			local ui = uiFor(document, 1)
-
-			tracker:startSession(document, ui)
-			clock.advance(MIN_DURATION)
-			tracker:endSession(document, ui, "document_close")
-
-			assert.are.equal(0, store.sessions[1].total_pages)
-		end)
-
-		it("falls back to the document's own properties when metadata extraction fails", function()
-			local tracker, store, clock = trackerWith()
-			local document = documentAt("/body/DocFragment[1]")
-			-- No doc_props: BookMetadata reaches into it and raises, which is
-			-- the failure the fallback exists for.
-			local ui = { document = document, view = { state = { page = 1 } } }
-
-			tracker:startSession(document, ui)
-			clock.advance(MIN_DURATION)
-			tracker:endSession(document, ui, "document_close")
-
-			assert.are.equal(TITLE, store.sessions[1].book_title)
-			assert.are.equal(AUTHOR, store.sessions[1].book_author)
 		end)
 
 		it("does not start without a document", function()
@@ -412,7 +372,6 @@ describe("SessionTracker", function()
 			local ended = store.sessions[1]
 			assert.are.equal(START_TIME, ended.start_time)
 			assert.are.equal(stopped_at, ended.end_time)
-			assert.are.equal(MIN_DURATION, ended.duration_seconds)
 			-- Where reading stopped, not where the reader turned up hours later.
 			assert.are.equal("/body/DocFragment[2]", ended.end_position)
 			assert.are.equal(7, ended.end_page)
@@ -453,7 +412,6 @@ describe("SessionTracker", function()
 			assert.are.equal("/body/DocFragment[4]", session.end_position)
 			assert.are.equal(88, session.end_page)
 			assert.are.equal(START_TIME + MIN_DURATION, session.end_time)
-			assert.are.equal(MIN_DURATION, session.duration_seconds)
 			assert.is_false(tracker:hasActiveSession())
 		end)
 
@@ -477,7 +435,6 @@ describe("SessionTracker", function()
 
 			local session = store.sessions[1]
 			assert.are.equal(stopped_at, session.end_time)
-			assert.are.equal(MIN_DURATION, session.duration_seconds)
 			-- Not recaptured: an end position taken now would be the wrong page,
 			-- and one equal to the start makes the server drop the session.
 			assert.are.equal("/body/DocFragment[3]", session.end_position)
@@ -873,7 +830,7 @@ describe("SessionTracker", function()
 			assert.are.equal("xpointer", sessions[1].position_type)
 			assert.are.equal("/body/DocFragment[1]", sessions[1].start_position)
 			assert.is_not_nil(sessions[1].id)
-			assert.is_nil(sessions[1].book_title)
+			assert.is_nil(sessions[1].book_file)
 		end)
 
 		it("answers each session with its Page Views", function()
