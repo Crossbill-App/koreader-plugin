@@ -65,9 +65,9 @@ CREATE TABLE IF NOT EXISTS page_views (
 CREATE INDEX IF NOT EXISTS idx_page_views_session_id ON page_views(session_id);
 ]]
 
--- Databases made before sessions carried an author never get the column from
--- the schema above, which only creates the table when it is missing. The
--- page_views table needs no entry: it is a table of its own, so the schema
+-- A sessions table older than its book_author column gets the column here,
+-- since the schema above only creates the table when it is missing; that
+-- keeps every device's table the same shape. The page_views table needs no entry: it is a table of its own, so the schema
 -- creates it in an older database too.
 local MIGRATIONS = {
 	"ALTER TABLE sessions ADD COLUMN book_author TEXT",

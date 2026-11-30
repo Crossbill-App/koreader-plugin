@@ -725,20 +725,24 @@ describe("SessionTracker", function()
 			assert.are.same({}, store.sessions[1].page_views)
 		end)
 
-		it("records no Page View for a screen crengine cannot place", function()
-			local tracker, store, clock = trackerWith()
-			local document = bookOpenAt(3)
-			document.getPageXPointer = function()
-				return ""
-			end
-			local ui = pageModeUiFor(document)
+		-- crengine answers a position it cannot place as an empty XPointer, at
+		-- either end of the screen.
+		for _, unplaced in ipairs({ "getXPointer", "getPageXPointer" }) do
+			it("records no Page View for a screen whose " .. unplaced .. " crengine cannot place", function()
+				local tracker, store, clock = trackerWith()
+				local document = bookOpenAt(3)
+				document[unplaced] = function()
+					return ""
+				end
+				local ui = pageModeUiFor(document)
 
-			tracker:startSession(document, ui)
-			clock.advance(MIN_DURATION)
-			tracker:endSession(document, ui, "document_close")
+				tracker:startSession(document, ui)
+				clock.advance(MIN_DURATION)
+				tracker:endSession(document, ui, "document_close")
 
-			assert.are.same({}, store.sessions[1].page_views)
-		end)
+				assert.are.same({}, store.sessions[1].page_views)
+			end)
+		end
 
 		it("opens no Page View when the UI cannot say which page is on screen", function()
 			local tracker, store, clock = trackerWith()
