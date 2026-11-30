@@ -9,6 +9,9 @@ CBZ has no such anchors, and a fb2 or mobi produces anchors the server has no
 matching EPUB to resolve. Syncing any of those uploads highlights nobody can
 place and records reading sessions against a book the server cannot show, so
 the plugin stays out of the way entirely on anything but an EPUB.
+
+An EPUB counts only when crengine renders it. KOReader can open one with MuPDF
+instead ("Open with..."), and then it is a paged document with no XPointers.
 ]]
 
 local DocumentSupport = {}
@@ -25,12 +28,13 @@ end
 
 --- Check whether the open document is one Crossbill supports
 -- @param ui table|nil The KOReader UI context (self.ui from the plugin)
--- @return boolean True when an EPUB is open
+-- @return boolean True when an EPUB is open in crengine
 function DocumentSupport.isSupportedDocument(ui)
 	if not ui or not ui.document then
 		return false
 	end
-	return DocumentSupport.isEpubPath(ui.document.file)
+	local paged = ui.document.info and ui.document.info.has_pages
+	return DocumentSupport.isEpubPath(ui.document.file) and not paged
 end
 
 return DocumentSupport

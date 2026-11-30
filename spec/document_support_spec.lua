@@ -2,9 +2,10 @@ local DocumentSupport = require("modules/document_support")
 
 --- Build a minimal fake of KOReader's UI context around a document path
 -- @param path any The document's file path
+-- @param has_pages boolean|nil True for a paged document, as MuPDF opens one
 -- @return table A UI context with a document
-local function uiFor(path)
-	return { document = { file = path } }
+local function uiFor(path, has_pages)
+	return { document = { file = path, info = { has_pages = has_pages or false } } }
 end
 
 describe("DocumentSupport", function()
@@ -19,6 +20,10 @@ describe("DocumentSupport", function()
 
 		it("accepts a Kobo EPUB", function()
 			assert.is_true(DocumentSupport.isSupportedDocument(uiFor("/mnt/books/dune.kepub.epub")))
+		end)
+
+		it("rejects an EPUB that KOReader opened with MuPDF", function()
+			assert.is_false(DocumentSupport.isSupportedDocument(uiFor("/mnt/books/dune.epub", true)))
 		end)
 
 		it("rejects a PDF", function()
