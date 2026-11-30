@@ -112,13 +112,12 @@ local function importerReturning(result, err)
 	}
 end
 
---- Build the reader context the pull reads, reflowable by default
--- @param opts table|nil rolling and annotations
+--- Build the reader context the pull reads
+-- @param opts table|nil annotations
 -- @return table A stand-in for `self.ui`
 local function readerFor(opts)
 	opts = opts or {}
 	return {
-		rolling = opts.rolling ~= false or nil,
 		annotation = opts.annotations and { annotations = opts.annotations } or nil,
 	}
 end
@@ -161,22 +160,6 @@ describe("SyncService", function()
 			service:_applyPull({}, readerFor(), CLIENT_BOOK_ID)
 
 			assert.are.same({ CLIENT_BOOK_ID }, api.asked_for)
-		end)
-
-		it("skips a fixed-layout book without calling the server", function()
-			-- Pulled positions are xpointers, which mean nothing to a PDF. Not a
-			-- failure, so there is nothing to report to the user either.
-			local api = apiReturning(200, {})
-			local importer = importerReturning({ inserted = 1 })
-			local service = syncServiceWith({ api_client = api, highlight_importer = importer })
-			local result = {}
-
-			service:_applyPull(result, readerFor({ rolling = false }), CLIENT_BOOK_ID)
-
-			assert.is_nil(result.pull)
-			assert.is_nil(result.pull_error)
-			assert.are.same({}, api.asked_for)
-			assert.are.equal(0, importer.calls)
 		end)
 
 		it("reports a book the server does not know", function()
@@ -249,13 +232,13 @@ describe("SyncService", function()
 		it("reports the importer's refusal", function()
 			local service = syncServiceWith({
 				api_client = apiReturning(200, { "one" }),
-				highlight_importer = importerReturning(nil, "Only reflowable books (EPUB) are supported"),
+				highlight_importer = importerReturning(nil, "No book is open"),
 			})
 			local result = {}
 
 			service:_applyPull(result, readerFor(), CLIENT_BOOK_ID)
 
-			assert.are.equal("Only reflowable books (EPUB) are supported", result.pull_error)
+			assert.are.equal("No book is open", result.pull_error)
 			assert.is_nil(result.pull)
 		end)
 
@@ -418,19 +401,6 @@ describe("SyncService", function()
 			assert.are.same({}, ledger.calls)
 		end)
 
-		it("records nothing for a fixed-layout book, which never pulls", function()
-			local ledger = ledgerRecording()
-			local service = syncServiceWith({
-				api_client = apiReturning(200, { "one" }),
-				highlight_importer = importerReturning({ inserted = 1, placed = placed }),
-				highlight_snapshot = ledger,
-			})
-
-			service:_applyPull({}, readerFor({ rolling = false }), CLIENT_BOOK_ID)
-
-			assert.are.same({}, ledger.calls)
-		end)
-
 		it("records nothing when the importer reported no placed set", function()
 			local ledger = ledgerRecording()
 			local service = syncServiceWith({
@@ -548,7 +518,6 @@ describe("SyncService", function()
 		-- @return table A stand-in for `self.ui`
 		local function bookFor(annotations, doc_path)
 			return {
-				rolling = true,
 				document = { file = doc_path or BOOK_PATH },
 				doc_props = { title = "Dune", authors = "Frank Herbert" },
 				annotation = { annotations = annotations },

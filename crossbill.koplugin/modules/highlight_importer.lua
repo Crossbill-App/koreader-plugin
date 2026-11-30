@@ -4,9 +4,6 @@ Highlight Importer Module for Crossbill Sync
 Replaces the open book's KOReader highlights with the server's copy. The server
 is the master: every highlight is rebuilt from the pulled items and page
 bookmarks are left untouched.
-
-Only reflowable (rolling) documents are supported: the pulled positions are
-xpointers, which mean nothing to a fixed-layout document.
 ]]
 
 local Event = require("ui/event")
@@ -34,17 +31,6 @@ local FALLBACK_DRAWER = "lighten"
 -- @return HighlightImporter instance
 function HighlightImporter:new()
 	return setmetatable({}, HighlightImporter)
-end
-
---- Check whether the open book can take a pull at all
--- The pulled positions are xpointers, which mean nothing to a fixed-layout
--- document. Callers ask before pulling so they can tell "this book is not
--- eligible" from "the pull went wrong"; replaceHighlights enforces the same
--- rule for anyone who does not.
--- @param ui table The KOReader UI context
--- @return boolean True when the open book is reflowable
-function HighlightImporter.isSupportedBook(ui)
-	return ui ~= nil and ui.rolling ~= nil
 end
 
 local function asNonEmptyString(value)
@@ -301,9 +287,6 @@ end
 function HighlightImporter:replaceHighlights(ui, items)
 	if not ui.document or not ui.annotation or not ui.annotation.annotations then
 		return nil, "No book is open"
-	end
-	if not HighlightImporter.isSupportedBook(ui) then
-		return nil, "Only reflowable books (EPUB) are supported"
 	end
 
 	local result = {

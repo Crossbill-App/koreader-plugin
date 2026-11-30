@@ -17,7 +17,7 @@ local JSON_NULL = setmetatable({}, {
 --- Build a fake of the reader context the importer writes through
 -- The annotation and bookmark modules mutate one shared array, exactly as
 -- KOReader's do, so a spec can read `reader.annotations` back afterwards.
--- @param opts table|nil rolling, annotations, resolves, toc_title, highlight defaults
+-- @param opts table|nil annotations, resolves, toc_title, highlight defaults
 -- @return table A stand-in for `self.ui`, with `events` recording what it handled
 local function readerFor(opts)
 	opts = opts or {}
@@ -25,7 +25,6 @@ local function readerFor(opts)
 	local resolves = opts.resolves
 
 	local reader = {
-		rolling = opts.rolling ~= false or nil,
 		events = {},
 		annotations = annotations,
 		dialog = "dialog",
@@ -163,15 +162,6 @@ describe("HighlightImporter", function()
 
 			assert.is_nil(result)
 			assert.are.equal("No book is open", err)
-		end)
-
-		it("refuses a fixed-layout book, whose positions are not xpointers", function()
-			local reader = readerFor({ rolling = false })
-
-			local result, err = importer:replaceHighlights(reader, { serverItem() })
-
-			assert.is_nil(result)
-			assert.are.equal("Only reflowable books (EPUB) are supported", err)
 		end)
 
 		it("changes nothing when none of the server's highlights fit this book", function()

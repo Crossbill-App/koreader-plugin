@@ -19,7 +19,6 @@ local BookIdentity = require("modules/book_identity")
 local BookMetadata = require("modules/book_metadata")
 local DeviceIdentity = require("modules/device_identity")
 local HighlightExtractor = require("modules/highlight_extractor")
-local HighlightImporter = require("modules/highlight_importer")
 local NoteEdits = require("modules/note_edits")
 local UpgradeRequired = require("modules/upgrade_required")
 
@@ -279,13 +278,6 @@ end
 -- @param doc_path string|nil Document file path, which the snapshot is recorded
 --   against so the next sync knows whose diff it may trust
 function SyncService:_applyPull(result, ui, client_book_id, doc_path)
-	if not HighlightImporter.isSupportedBook(ui) then
-		-- A book the importer cannot place highlights into is not a failure, so
-		-- it is not worth reporting to the user.
-		log.dbg("No highlight pull for a fixed-layout book")
-		return
-	end
-
 	local pull_result, pull_err = self:_bookkeeping("Highlight pull failed", function()
 		local pulled, failed = self:_pullHighlights(ui, client_book_id)
 		if not pulled then
@@ -441,9 +433,9 @@ end
 
 --- Work out which of the book's server highlights were deleted on this device
 -- The answer comes from this file's own snapshot, so a book with none of its
--- own -- a first sync, a fixed-layout book, or a second copy of a book another
--- file has pulled -- reports nothing and behaves exactly as it did before
--- removals existed. The pull at the end of this sync gives it one.
+-- own -- a first sync, or a second copy of a book another file has pulled --
+-- reports nothing and behaves exactly as it did before removals existed. The
+-- pull at the end of this sync gives it one.
 -- @param client_book_id string The client book ID
 -- @param highlights table The highlights currently in the book
 -- @param book_file_hash string|nil Hash of the file being synced
