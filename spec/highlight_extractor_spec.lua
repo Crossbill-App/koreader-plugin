@@ -104,24 +104,6 @@ describe("HighlightExtractor", function()
 			}, extractor:getHighlightsFromMemory()[1])
 		end)
 
-		it("drops fixed-layout positions, which are coordinate tables", function()
-			local extractor = extractorFor({
-				annotation = annotationModule({
-					{
-						drawer = "lighten",
-						text = "the spice must flow",
-						pos0 = { x = 10, y = 20, page = 3 },
-						pos1 = { x = 90, y = 20, page = 3 },
-					},
-				}),
-			})
-
-			local highlight = extractor:getHighlightsFromMemory()[1]
-
-			assert.is_nil(highlight.start_xpoint)
-			assert.is_nil(highlight.end_xpoint)
-		end)
-
 		it("carries datetime_updated through when the annotation has one", function()
 			local extractor = extractorFor({
 				annotation = annotationModule({
@@ -170,6 +152,25 @@ describe("HighlightExtractor", function()
 			assert.are.equal(1, #highlights)
 			assert.are.equal("a highlight", highlights[1].text)
 			assert.are.equal(3, highlights[1].page)
+		end)
+
+		it("drops positions that are coordinate tables rather than XPointers", function()
+			-- What a sidecar holds when the book was last saved open in MuPDF.
+			DocSettings.setFixture(DOC_PATH, {
+				annotations = {
+					{
+						drawer = "lighten",
+						text = "the spice must flow",
+						pos0 = { x = 10, y = 20, page = 3 },
+						pos1 = { x = 90, y = 20, page = 3 },
+					},
+				},
+			})
+
+			local highlight = extractorFor():getHighlightsFromDisk(DOC_PATH)[1]
+
+			assert.is_nil(highlight.start_xpoint)
+			assert.is_nil(highlight.end_xpoint)
 		end)
 
 		it("ignores a pre-ReaderAnnotation sidecar", function()

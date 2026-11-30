@@ -36,8 +36,9 @@ local function isHighlight(annotation)
 	return annotation.drawer ~= nil
 end
 
--- Positions are xpointer strings for reflowable documents, but tables of
--- coordinates for fixed-layout ones, which the server has no use for.
+-- Positions are XPointer strings in crengine, but tables of coordinates in a
+-- sidecar last saved while the book was open in MuPDF; the server has no use
+-- for those.
 local function asXpoint(position)
 	if type(position) == "string" then
 		return position

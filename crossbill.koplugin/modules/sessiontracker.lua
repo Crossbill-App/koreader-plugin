@@ -98,8 +98,8 @@ function SessionTracker:close()
 end
 
 --- Capture current reading position from document
--- The page is read before the XPointer, so a document that cannot answer the
--- second still keeps the first.
+-- The page is read before the XPointer, so a getXPointer that raises still
+-- leaves the page.
 -- @param document The document object
 -- @param ui The UI object
 -- @return table Position data {position, page, xpointer}, where xpointer is
