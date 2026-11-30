@@ -622,8 +622,7 @@ describe("SessionTracker", function()
 		end)
 
 		it("drops the open Page View of a session a gap ended at its last page turn", function()
-			-- Its time on screen would be the idle gap, not reading, and the
-			-- server would drop it for ending after its session.
+			-- Its time on screen would be the idle gap, not reading.
 			local tracker, store, clock = trackerWith()
 			local document = bookOpenAt(3)
 			local ui = pageModeUiFor(document)

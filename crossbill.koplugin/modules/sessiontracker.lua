@@ -392,7 +392,7 @@ function SessionTracker:_endSessionAtLastActivity(reason)
 
 	local end_time = session.last_activity_time or session.start_time
 	-- The open Page View is dropped, not closed: its time on screen is the gap,
-	-- not reading, and it would end after the session it belongs to.
+	-- not reading.
 	session.open_page_view = nil
 	self:_saveSession(session, end_time, session.current_position, session.current_page, reason)
 	self.current_session = nil
