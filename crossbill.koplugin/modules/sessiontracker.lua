@@ -307,7 +307,7 @@ function SessionTracker:updatePosition(document, ui, pageno)
 	end
 
 	local now = self.now()
-	local idle_seconds = now - (session.last_activity_time or session.start_time)
+	local idle_seconds = now - session.last_activity_time
 
 	-- A long gap means this page turn belongs to a new sitting, not the old
 	-- one: close the old session where and when it actually stopped, and start
@@ -390,7 +390,7 @@ function SessionTracker:_endSessionAtLastActivity(reason)
 		return
 	end
 
-	local end_time = session.last_activity_time or session.start_time
+	local end_time = session.last_activity_time
 	-- The open Page View is dropped, not closed: its time on screen is the gap,
 	-- not reading.
 	session.open_page_view = nil
@@ -416,7 +416,7 @@ function SessionTracker:endSession(document, ui, reason)
 	end
 
 	local end_time = self.now()
-	local idle_seconds = end_time - (session.last_activity_time or session.start_time)
+	local idle_seconds = end_time - session.last_activity_time
 
 	-- Reading stopped long ago; end the session there rather than now.
 	if idle_seconds > SESSION_ACTIVITY_GAP_SECONDS then

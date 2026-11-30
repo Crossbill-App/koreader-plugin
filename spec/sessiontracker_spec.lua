@@ -1,4 +1,3 @@
-local DocSettings = require("docsettings")
 local FakeSessionStore = require("fake_session_store")
 local GlobalSettingsFake = require("global_settings_fake")
 local SessionTracker = require("modules/sessiontracker")
@@ -9,9 +8,9 @@ local FILE = "/books/dune.epub"
 -- compared against it and against each other.
 local START_TIME = 1700000000
 
--- The tracker's own thresholds, restated here so a test can sit deliberately on
--- either side of one. They are not exported: a test that had to read them out
--- of the module would pass whatever they became.
+-- The tracker's own threshold, restated here so a test can sit deliberately on
+-- either side of it. It is not exported: a test that had to read it out of the
+-- module would pass whatever it became.
 local ACTIVITY_GAP_SECONDS = 1800
 
 -- The shortest session the settings below will keep.
@@ -177,7 +176,6 @@ describe("SessionTracker", function()
 		-- The device id a saved session carries is read through the settings
 		-- global; the id itself is DeviceIdentity's business, not this module's.
 		global = GlobalSettingsFake.install()
-		DocSettings.reset()
 	end)
 
 	after_each(function()
@@ -335,7 +333,7 @@ describe("SessionTracker", function()
 			assert.spy(document.getXPointer).was_called(1)
 		end)
 
-		it("captures the position when there is no page number to go on", function()
+		it("takes the page from the screen when the update names none", function()
 			local tracker, store, clock = trackerWith()
 			local document = documentAt("/body/DocFragment[1]")
 			local ui = uiFor(document, 1)
@@ -343,12 +341,14 @@ describe("SessionTracker", function()
 			tracker:startSession(document, ui)
 			clock.advance(1)
 			document.xpointer = "/body/DocFragment[2]"
+			ui.view.state.page = 9
 			tracker:updatePosition(document, ui, nil)
 
 			clock.advance(MIN_DURATION)
 			tracker:endSession(nil, nil, "app_exit")
 
 			assert.are.equal("/body/DocFragment[2]", store.sessions[1].end_position)
+			assert.are.equal(9, store.sessions[1].end_page)
 		end)
 
 		it("splits the sitting at a long gap, ending the old one where it stopped", function()
