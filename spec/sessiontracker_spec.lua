@@ -15,15 +15,13 @@ local START_TIME = 1700000000
 -- either side of one. They are not exported: a test that had to read them out
 -- of the module would pass whatever they became.
 local ACTIVITY_GAP_SECONDS = 1800
-local CAPTURE_INTERVAL_SECONDS = 60
 
 -- The shortest session the settings below will keep.
 local MIN_DURATION = 60
 
 --- Build a clock a test can move by hand
--- The tracker reads elapsed time to decide when a sitting ended and when to
--- capture a position again, so a test that could not move the clock could only
--- assert the throttle never fires.
+-- The tracker reads elapsed time to decide when a sitting ended, so a test
+-- that could not move the clock could never reach a gap.
 -- @param start number Unix time the clock starts at
 -- @return table A clock with `now` and `advance`
 local function fakeClock(start)
@@ -343,39 +341,38 @@ describe("SessionTracker", function()
 	end)
 
 	describe("updatePosition", function()
-		it("follows the page without capturing a position on every turn", function()
+		it("follows the position on every page turn", function()
 			local tracker, store, clock = trackerWith()
 			local document = documentAt("/body/DocFragment[1]")
 			local ui = uiFor(document, 1)
 
 			tracker:startSession(document, ui)
-			clock.advance(CAPTURE_INTERVAL_SECONDS - 1)
+			clock.advance(1)
 			document.xpointer = "/body/DocFragment[2]"
 			tracker:updatePosition(document, ui, 7)
 
 			-- Ended without a document, so nothing recaptures: what is saved is
-			-- what the page turns tracked.
-			clock.advance(MIN_DURATION)
-			tracker:endSession(nil, nil, "app_exit")
-
-			assert.are.equal("/body/DocFragment[1]", store.sessions[1].end_position)
-			assert.are.equal(7, store.sessions[1].end_page)
-		end)
-
-		it("captures the position again once the interval has passed", function()
-			local tracker, store, clock = trackerWith()
-			local document = documentAt("/body/DocFragment[1]")
-			local ui = uiFor(document, 1)
-
-			tracker:startSession(document, ui)
-			clock.advance(CAPTURE_INTERVAL_SECONDS)
-			document.xpointer = "/body/DocFragment[2]"
-			tracker:updatePosition(document, ui, 7)
-
+			-- what the page turn tracked.
 			clock.advance(MIN_DURATION)
 			tracker:endSession(nil, nil, "app_exit")
 
 			assert.are.equal("/body/DocFragment[2]", store.sessions[1].end_position)
+			assert.are.equal(7, store.sessions[1].end_page)
+		end)
+
+		it("asks crengine where the screen starts once per page turn", function()
+			-- The tracked position and the Page View's start are the same
+			-- reading, and a page turn waits for every call.
+			local tracker, _, clock = trackerWith()
+			local document = bookOpenAt(3)
+			local ui = pageModeUiFor(document)
+
+			tracker:startSession(document, ui)
+			clock.advance(20)
+			spy.on(document, "getXPointer")
+			turnTo(tracker, document, ui, 4)
+
+			assert.spy(document.getXPointer).was_called(1)
 		end)
 
 		it("captures the position when there is no page number to go on", function()
@@ -400,7 +397,7 @@ describe("SessionTracker", function()
 			local ui = uiFor(document, 1)
 
 			tracker:startSession(document, ui)
-			clock.advance(CAPTURE_INTERVAL_SECONDS)
+			clock.advance(MIN_DURATION)
 			document.xpointer = "/body/DocFragment[2]"
 			tracker:updatePosition(document, ui, 7)
 			local stopped_at = clock.now()
@@ -415,7 +412,7 @@ describe("SessionTracker", function()
 			local ended = store.sessions[1]
 			assert.are.equal(START_TIME, ended.start_time)
 			assert.are.equal(stopped_at, ended.end_time)
-			assert.are.equal(CAPTURE_INTERVAL_SECONDS, ended.duration_seconds)
+			assert.are.equal(MIN_DURATION, ended.duration_seconds)
 			-- Where reading stopped, not where the reader turned up hours later.
 			assert.are.equal("/body/DocFragment[2]", ended.end_position)
 			assert.are.equal(7, ended.end_page)
@@ -466,7 +463,7 @@ describe("SessionTracker", function()
 			local ui = uiFor(document, 1)
 
 			tracker:startSession(document, ui)
-			clock.advance(CAPTURE_INTERVAL_SECONDS)
+			clock.advance(MIN_DURATION)
 			document.xpointer = "/body/DocFragment[3]"
 			tracker:updatePosition(document, ui, 12)
 			local stopped_at = clock.now()
@@ -480,7 +477,7 @@ describe("SessionTracker", function()
 
 			local session = store.sessions[1]
 			assert.are.equal(stopped_at, session.end_time)
-			assert.are.equal(CAPTURE_INTERVAL_SECONDS, session.duration_seconds)
+			assert.are.equal(MIN_DURATION, session.duration_seconds)
 			-- Not recaptured: an end position taken now would be the wrong page,
 			-- and one equal to the start makes the server drop the session.
 			assert.are.equal("/body/DocFragment[3]", session.end_position)
