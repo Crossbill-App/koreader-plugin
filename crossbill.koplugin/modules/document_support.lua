@@ -33,8 +33,7 @@ function DocumentSupport.isSupportedDocument(ui)
 	if not ui or not ui.document then
 		return false
 	end
-	local paged = ui.document.info and ui.document.info.has_pages
-	return DocumentSupport.isEpubPath(ui.document.file) and not paged
+	return DocumentSupport.isEpubPath(ui.document.file) and ui.document.provider == "crengine"
 end
 
 return DocumentSupport
