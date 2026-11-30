@@ -23,11 +23,8 @@ SessionStore.__index = SessionStore
 -- database rather than the reader's (see modules/plugin_identity.lua)
 local DB_FILENAME = PluginIdentity.namespace .. "_sessions.sqlite3"
 
--- Database schema
---
--- book_title, book_author, duration_seconds and total_pages are written by
--- nothing and read by nothing. They stay because readers' databases have them,
--- and SQLite drops a column only by rebuilding its table.
+-- book_title, book_author, duration_seconds and total_pages are unused. They stay
+-- because readers' databases have them, and dropping one rebuilds the table.
 local SCHEMA = [[
 CREATE TABLE IF NOT EXISTS sessions (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -65,10 +62,8 @@ CREATE TABLE IF NOT EXISTS page_views (
 CREATE INDEX IF NOT EXISTS idx_page_views_session_id ON page_views(session_id);
 ]]
 
--- A sessions table older than its book_author column gets the column here,
--- since the schema above only creates the table when it is missing; that
--- keeps every device's table the same shape. The page_views table needs no entry: it is a table of its own, so the schema
--- creates it in an older database too.
+-- The schema creates a missing table but never alters one, so an older sessions
+-- table gets its later columns here; page_views is a whole table and needs none.
 local MIGRATIONS = {
 	"ALTER TABLE sessions ADD COLUMN book_author TEXT",
 }
