@@ -84,17 +84,18 @@ function CrossbillSync:onDispatcherRegisterActions()
 end
 
 --- Initialize the plugin
--- Everything below the document check is skipped on a non-EPUB: no menu, no
--- databases, no session. The gesture actions are registered first regardless,
--- because they are global configuration -- a reader must be able to bind the
--- gesture while a PDF happens to be open, even though it will do nothing here.
+-- Everything below the document check is skipped on anything but an EPUB open
+-- in crengine: no menu, no databases, no session. The gesture actions are
+-- registered first regardless, because they are global configuration -- a
+-- reader must be able to bind the gesture while a PDF happens to be open, even
+-- though it will do nothing here.
 function CrossbillSync:init()
 	-- Register gesture-bindable actions
 	self:onDispatcherRegisterActions()
 
 	self.is_supported_document = DocumentSupport.isSupportedDocument(self.ui)
 	if not self.is_supported_document then
-		log.info("Not an EPUB, plugin stays inactive for this document")
+		log.info("Not an EPUB open in crengine, plugin stays inactive for this document")
 		return
 	end
 
@@ -285,7 +286,7 @@ end
 --- Show the current chapter's digest
 function CrossbillSync:showChapterDigest()
 	if not self.is_supported_document then
-		log.warn("Cannot show digest - the open document is not an EPUB")
+		log.warn("Cannot show digest - the open document is not an EPUB open in crengine")
 		return
 	end
 
@@ -415,7 +416,7 @@ end
 -- @param is_autosync boolean If true, run in silent mode (no UI feedback)
 function CrossbillSync:syncCurrentBook(is_autosync)
 	if not self.is_supported_document then
-		log.warn("Cannot sync - the open document is not an EPUB")
+		log.warn("Cannot sync - the open document is not an EPUB open in crengine")
 		return
 	end
 

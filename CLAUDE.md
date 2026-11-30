@@ -75,7 +75,7 @@ Shared by all of them
     ├── Network         - HTTP/HTTPS requests and the WiFi lifecycle
     ├── Log             - A logger bound to one module's name; the only caller of `logger`
     ├── PluginIdentity  - Every string the plugin keys itself by, derived from its name
-    ├── DocumentSupport - Whether the open document is an EPUB, and so the plugin's business
+    ├── DocumentSupport - Whether the open document is an EPUB in crengine, and so the plugin's business
     ├── DeviceIdentity  - A stable id for this device, shared by sessions and highlights
     ├── BookIdentity    - The client book id and file hash, the only copy of either formula
     ├── TitleMatch      - How a chapter title is normalized before it is compared

@@ -395,16 +395,9 @@ function ApiClient:uploadReadingSessions(client_book_id, sessions)
 			device_id = session.device_id,
 			start_page = session.start_page and tonumber(session.start_page) or 0,
 			end_page = session.end_page and tonumber(session.end_page) or 0,
+			start_xpoint = session.start_position,
+			end_xpoint = session.end_position,
 		}
-
-		-- Map position data based on type
-		if session.position_type == "xpointer" then
-			api_session.start_xpoint = session.start_position
-			api_session.end_xpoint = session.end_position
-		else
-			api_session.start_xpoint = ""
-			api_session.end_xpoint = ""
-		end
 
 		-- Left out when there are none: an empty table would encode as an
 		-- object, and the server reads a missing list as an empty one.

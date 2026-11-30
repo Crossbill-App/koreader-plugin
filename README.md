@@ -31,7 +31,8 @@ Syncs your KOReader highlights to your Crossbill server.
 - Uploads the book's EPUB to Crossbill the first time it is synced
 - Uploads reading session data to the Crossbill
 - Works with EPUB files only: on a PDF, mobi, fb2 or any other format the plugin
-  stays inactive and its menu does not appear
+  stays inactive and its menu does not appear. The same goes for an EPUB opened
+  with MuPDF ("Open with..."); open it with the default engine instead
 - View the AI generated digest of the current chapter on KOReader
 - Review the book's due flashcards on KOReader: at the start of a reading session
   when the book has it switched on in Crossbill, or any time from

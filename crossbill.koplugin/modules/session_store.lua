@@ -75,17 +75,18 @@ INSERT INTO sessions (
     position_type, start_position, end_position,
     start_page, end_page,
     device_id
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+) VALUES (?, ?, ?, ?, 'xpointer', ?, ?, ?, ?, ?)
 ]]
 
 -- Only what the upload sends, plus the id the sync marks synced by. The book's
--- file path is written for the record and read by nothing.
+-- file path is written for the record and read by nothing. A row of any other
+-- position_type holds page numbers as its positions, so it is never uploaded.
 local SELECT_UNSYNCED_FOR_BOOK = [[
 SELECT id, start_time, end_time,
-       position_type, start_position, end_position,
+       start_position, end_position,
        start_page, end_page, device_id
 FROM sessions
-WHERE book_hash = ? AND synced = 0
+WHERE book_hash = ? AND synced = 0 AND position_type = 'xpointer'
 ORDER BY start_time ASC
 ]]
 
@@ -102,7 +103,7 @@ SELECT page_views.session_id, page_views.start_xpoint, page_views.end_xpoint,
        page_views.shown_at, page_views.duration_seconds
 FROM page_views
 JOIN sessions ON sessions.id = page_views.session_id
-WHERE sessions.book_hash = ? AND sessions.synced = 0
+WHERE sessions.book_hash = ? AND sessions.synced = 0 AND sessions.position_type = 'xpointer'
 ORDER BY page_views.session_id ASC, page_views.shown_at ASC, page_views.id ASC
 ]]
 
@@ -150,7 +151,6 @@ function SessionStore:saveSession(session)
 				session.book_hash,
 				session.start_time,
 				session.end_time,
-				session.position_type,
 				session.start_position,
 				session.end_position,
 				session.start_page,
@@ -241,12 +241,11 @@ function SessionStore:getUnsyncedSessionsForBook(book_file_hash)
 			id = row[1],
 			start_time = row[2],
 			end_time = row[3],
-			position_type = row[4],
-			start_position = row[5],
-			end_position = row[6],
-			start_page = row[7],
-			end_page = row[8],
-			device_id = row[9],
+			start_position = row[4],
+			end_position = row[5],
+			start_page = row[6],
+			end_page = row[7],
+			device_id = row[8],
 			page_views = page_views_by_session[tonumber(row[1])] or {},
 		}
 	end)
