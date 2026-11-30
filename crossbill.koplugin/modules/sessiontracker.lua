@@ -9,13 +9,12 @@ for fixed-layout docs) is what it records, for later sync and analytics.
 Where the sessions are kept is `modules/session_store`'s business, and it
 arrives as a dependency: specs stand an in-memory store in its place, so none of
 the reasoning below needs the reader's SQLite binding to be exercised. The clock
-arrives the same way, because a gap and a throttle are both read off it.
+arrives the same way, because a gap is read off it.
 ]]
 
 local Log = require("modules/log")
 local log = Log.forModule("SessionTracker")
 local BookIdentity = require("modules/book_identity")
-local BookMetadata = require("modules/book_metadata")
 local DeviceIdentity = require("modules/device_identity")
 
 local SessionTracker = {}
@@ -26,11 +25,6 @@ SessionTracker.__index = SessionTracker
 -- reliable on PocketBook). Such a session is ended as of its last activity
 -- instead of running until the device finally powers off.
 local SESSION_ACTIVITY_GAP_SECONDS = 1800
-
--- How often a page turn triggers a full position capture. Page turns are
--- frequent and the capture is not free, but without it the tracked xpointer
--- would never move during a session.
-local POSITION_CAPTURE_INTERVAL_SECONDS = 60
 
 --- Ask the store for something without letting it raise
 -- Every path below is reached from a KOReader event handler, and a page turn
@@ -112,7 +106,9 @@ end
 -- so a document that cannot answer the second still keeps the first.
 -- @param document The document object
 -- @param ui The UI object
--- @return table Position data {type, position, page}
+-- @return table Position data {type, position, page, xpointer}, where
+--   xpointer is what crengine answered for the screen's start, nil when the
+--   document has none to give
 function SessionTracker:_capturePosition(document, ui)
 	if not document then
 		return nil
@@ -138,10 +134,8 @@ function SessionTracker:_capturePosition(document, ui)
 		end
 
 		position_data.type = "xpointer"
-		local xpointer = document:getXPointer()
-		if xpointer then
-			position_data.position = xpointer
-		end
+		position_data.xpointer = document:getXPointer()
+		position_data.position = position_data.xpointer or position_data.position
 	end)
 
 	if not success then
@@ -157,18 +151,21 @@ end
 --
 -- Three screens are not Page Views. Scroll mode has no pages to view, and the
 -- reader does not read in it. An EPUB opened with MuPDF has pages but no
--- XPointers. And on the book's last page there is no next screen to end at,
--- while crengine has no XPointer for the end of the book.
+-- XPointer to start from. And on the book's last page there is no next screen
+-- to end at, while crengine has no XPointer for the end of the book.
 -- @param document The document object
 -- @param ui The UI object
 -- @param page number The page on screen
+-- @param start_xpoint string|nil Where the screen's text begins, as the
+--   position capture read it
 -- @return table|nil {start_xpoint, end_xpoint}, nil when the screen cannot be one
-function SessionTracker:_captureScreen(document, ui, page)
+function SessionTracker:_captureScreen(document, ui, page, start_xpoint)
 	local view = ui and ui.view
 	if not view or view.view_mode ~= "page" then
 		return nil
 	end
-	if document.info and document.info.has_pages then
+	-- crengine answers a position it cannot place as an empty XPointer
+	if not start_xpoint or start_xpoint == "" then
 		return nil
 	end
 
@@ -180,10 +177,8 @@ function SessionTracker:_captureScreen(document, ui, page)
 		if next_page > document:getPageCount() then
 			return nil
 		end
-		local start_xpoint = document:getXPointer()
 		local end_xpoint = document:getPageXPointer(next_page)
-		-- crengine answers a position it cannot place as an empty XPointer
-		if not start_xpoint or start_xpoint == "" or not end_xpoint or end_xpoint == "" then
+		if not end_xpoint or end_xpoint == "" then
 			return nil
 		end
 		return { start_xpoint = start_xpoint, end_xpoint = end_xpoint }
@@ -201,11 +196,12 @@ end
 -- @param ui The UI object
 -- @param page number|nil The page on screen; nil when there is none, which
 --   ends the open Page View and opens no other
+-- @param start_xpoint string|nil Where the screen's text begins
 -- @param now number Unix time the screen appeared
-function SessionTracker:_showScreen(session, document, ui, page, now)
+function SessionTracker:_showScreen(session, document, ui, page, start_xpoint, now)
 	-- Position capture answers page 0 when the UI holds no page; that is no
 	-- screen to view, and page 0's "next page" would be the start of the book.
-	local screen = page and page >= 1 and self:_captureScreen(document, ui, page)
+	local screen = page and page >= 1 and self:_captureScreen(document, ui, page, start_xpoint)
 	local open = session.open_page_view
 
 	-- KOReader reports a screen again that has not changed (a font gamma
@@ -237,17 +233,6 @@ function SessionTracker:_closePageView(session, now)
 		shown_at = open.shown_at,
 		duration_seconds = now - open.shown_at,
 	})
-end
-
---- Get total pages in document
--- @param document The document object
--- @return number Total pages or 0
-function SessionTracker:_getTotalPages(document)
-	if not document or not document.getPageCount then
-		return 0
-	end
-
-	return document:getPageCount() or 0
 end
 
 --- Start tracking a new reading session
@@ -287,57 +272,11 @@ function SessionTracker:startSession(document, ui)
 		return
 	end
 
-	-- Title and author for the session row, from the metadata extractor first
-	-- and the document's own properties second. Either reaches into a document
-	-- that may not hold what it expects -- the extractor needs doc_props, which
-	-- is missing outside normal reading -- and a session is not worth losing
-	-- over that, so each is asked under a guard and only what is still missing
-	-- is asked of the next.
-	local book_title, book_author
-	local failure
-
-	--- Fill in whichever of the title and author is still missing
-	-- @param read function Answers the title and the author, or raises
-	local function fillFrom(read)
-		if book_title and book_author then
-			return
-		end
-
-		local ok, title, author = pcall(read)
-		if not ok then
-			failure = title
-			return
-		end
-		if not book_title and title and title ~= "" then
-			book_title = title
-		end
-		if not book_author and author and author ~= "" then
-			book_author = author
-		end
-	end
-
-	if ui then
-		fillFrom(function()
-			local book_data = BookMetadata:new(ui):extractBookData() or {}
-			return book_data.title, book_data.author
-		end)
-	end
-	fillFrom(function()
-		local props = document:getProps() or {}
-		return props.title, props.authors
-	end)
-
-	if failure and (not book_title or not book_author) then
-		log.warn("Could not read the book's title and author:", failure)
-	end
-
 	local now = self.now()
 
 	self.current_session = {
 		book_file = file_path,
 		book_hash = book_hash,
-		book_title = book_title,
-		book_author = book_author,
 		start_time = now,
 		start_position = position.position,
 		start_page = position.page,
@@ -346,24 +285,21 @@ function SessionTracker:startSession(document, ui)
 		current_position = position.position,
 		current_page = position.page,
 		last_activity_time = now,
-		last_capture_time = now,
-		total_pages = self:_getTotalPages(document),
 		-- Finished Page Views, and the one on screen now
 		page_views = {},
 		open_page_view = nil,
 	}
-	self:_showScreen(self.current_session, document, ui, position.page, now)
+	self:_showScreen(self.current_session, document, ui, position.page, position.xpointer, now)
 
-	log.dbg("Started session for", book_title or file_path)
+	log.dbg("Started session for", file_path)
 end
 
 --- Update current reading position (called on every page turn)
--- This should be fast as it's called frequently
 -- @param document The document object
 -- @param ui The UI object
 -- @param pageno number|nil Current page number. Nil means the page is not
---   known: the position is captured in full, and the open Page View ends with
---   none opened after it, which is how main.lua reports a switch to scroll mode
+--   known: the open Page View ends with none opened after it, which is how
+--   main.lua reports a switch to scroll mode
 function SessionTracker:updatePosition(document, ui, pageno)
 	local session = self.current_session
 	if not session then
@@ -371,39 +307,27 @@ function SessionTracker:updatePosition(document, ui, pageno)
 	end
 
 	local now = self.now()
-	local idle_seconds = now - (session.last_activity_time or session.start_time)
+	local idle_seconds = now - session.last_activity_time
 
 	-- A long gap means this page turn belongs to a new sitting, not the old
-	-- one: close the old session where and when it actually stopped.
+	-- one: close the old session where and when it actually stopped, and start
+	-- the new one from this screen.
 	if idle_seconds > SESSION_ACTIVITY_GAP_SECONDS then
 		log.dbg("Activity gap of", idle_seconds, "seconds - splitting session")
 		self:_endSessionAtLastActivity("activity_gap")
 		self:startSession(document, ui)
-		session = self.current_session
-		if not session then
-			return
-		end
-		now = session.last_activity_time
+		return
 	end
 
-	-- Full position capture is throttled: page turns are frequent, but the
-	-- tracked position has to keep up so a retroactive end has somewhere to
-	-- point at.
-	if not pageno or (now - (session.last_capture_time or 0)) >= POSITION_CAPTURE_INTERVAL_SECONDS then
-		local position = self:_capturePosition(document, ui)
-		if position then
-			session.current_position = position.position
-			session.current_page = position.page
-		end
-		session.last_capture_time = now
+	-- The tracked position keeps up with every page turn, so a retroactive end
+	-- has the last page read to point at.
+	local position = self:_capturePosition(document, ui)
+	if position then
+		session.current_position = position.position
+		session.current_page = pageno or position.page
 	end
 
-	-- Quick update without full position capture for performance
-	if pageno then
-		session.current_page = pageno
-	end
-
-	self:_showScreen(session, document, ui, pageno, now)
+	self:_showScreen(session, document, ui, pageno, position and position.xpointer, now)
 
 	session.last_activity_time = now
 end
@@ -435,17 +359,13 @@ function SessionTracker:_saveSession(session, end_time, end_position, end_page, 
 		return self.store:saveSession({
 			book_file = session.book_file,
 			book_hash = session.book_hash,
-			book_title = session.book_title,
-			book_author = session.book_author,
 			start_time = session.start_time,
 			end_time = end_time,
-			duration_seconds = duration,
 			position_type = session.position_type,
 			start_position = session.start_position,
 			end_position = end_position,
 			start_page = session.start_page,
 			end_page = end_page,
-			total_pages = session.total_pages,
 			device_id = DeviceIdentity.getDeviceId(),
 			page_views = session.page_views,
 		})
@@ -470,9 +390,9 @@ function SessionTracker:_endSessionAtLastActivity(reason)
 		return
 	end
 
-	local end_time = session.last_activity_time or session.start_time
+	local end_time = session.last_activity_time
 	-- The open Page View is dropped, not closed: its time on screen is the gap,
-	-- not reading, and it would end after the session it belongs to.
+	-- not reading.
 	session.open_page_view = nil
 	self:_saveSession(session, end_time, session.current_position, session.current_page, reason)
 	self.current_session = nil
@@ -496,7 +416,7 @@ function SessionTracker:endSession(document, ui, reason)
 	end
 
 	local end_time = self.now()
-	local idle_seconds = end_time - (session.last_activity_time or session.start_time)
+	local idle_seconds = end_time - session.last_activity_time
 
 	-- Reading stopped long ago; end the session there rather than now.
 	if idle_seconds > SESSION_ACTIVITY_GAP_SECONDS then

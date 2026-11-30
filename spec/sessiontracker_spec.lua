@@ -1,29 +1,24 @@
-local DocSettings = require("docsettings")
 local FakeSessionStore = require("fake_session_store")
 local GlobalSettingsFake = require("global_settings_fake")
 local SessionTracker = require("modules/sessiontracker")
 
 local FILE = "/books/dune.epub"
-local TITLE = "Dune"
-local AUTHOR = "Frank Herbert"
 
 -- Where the clock starts. Any fixed value will do; sessions are only ever
 -- compared against it and against each other.
 local START_TIME = 1700000000
 
--- The tracker's own thresholds, restated here so a test can sit deliberately on
--- either side of one. They are not exported: a test that had to read them out
--- of the module would pass whatever they became.
+-- The tracker's own threshold, restated here so a test can sit deliberately on
+-- either side of it. It is not exported: a test that had to read it out of the
+-- module would pass whatever it became.
 local ACTIVITY_GAP_SECONDS = 1800
-local CAPTURE_INTERVAL_SECONDS = 60
 
 -- The shortest session the settings below will keep.
 local MIN_DURATION = 60
 
 --- Build a clock a test can move by hand
--- The tracker reads elapsed time to decide when a sitting ended and when to
--- capture a position again, so a test that could not move the clock could only
--- assert the throttle never fires.
+-- The tracker reads elapsed time to decide when a sitting ended, so a test
+-- that could not move the clock could never reach a gap.
 -- @param start number Unix time the clock starts at
 -- @return table A clock with `now` and `advance`
 local function fakeClock(start)
@@ -56,12 +51,6 @@ local function documentAt(xpointer)
 		getXPointer = function(self)
 			return self.xpointer
 		end,
-		getProps = function()
-			return { title = TITLE, authors = AUTHOR }
-		end,
-		getPageCount = function()
-			return 412
-		end,
 	}
 end
 
@@ -83,7 +72,6 @@ end
 local function uiFor(document, page)
 	return {
 		document = document,
-		doc_props = { title = TITLE, authors = AUTHOR },
 		view = { state = { page = page } },
 	}
 end
@@ -188,7 +176,6 @@ describe("SessionTracker", function()
 		-- The device id a saved session carries is read through the settings
 		-- global; the id itself is DeviceIdentity's business, not this module's.
 		global = GlobalSettingsFake.install()
-		DocSettings.reset()
 	end)
 
 	after_each(function()
@@ -240,12 +227,9 @@ describe("SessionTracker", function()
 			local session = store.sessions[1]
 			assert.are.equal(FILE, session.book_file)
 			assert.are.equal("md5:" .. FILE, session.book_hash)
-			assert.are.equal(TITLE, session.book_title)
-			assert.are.equal(AUTHOR, session.book_author)
 			assert.are.equal("xpointer", session.position_type)
 			assert.are.equal("/body/DocFragment[3]", session.start_position)
 			assert.are.equal(42, session.start_page)
-			assert.are.equal(412, session.total_pages)
 			assert.are.equal(START_TIME, session.start_time)
 			assert.is_true(type(session.device_id) == "string" and session.device_id ~= "")
 		end)
@@ -263,34 +247,6 @@ describe("SessionTracker", function()
 			assert.are.equal("page", session.position_type)
 			assert.are.equal("17", session.start_position)
 			assert.are.equal(17, session.start_page)
-		end)
-
-		it("records no page count for a document that cannot say how long it is", function()
-			local tracker, store, clock = trackerWith()
-			local document = documentAt("/body/DocFragment[1]")
-			document.getPageCount = nil
-			local ui = uiFor(document, 1)
-
-			tracker:startSession(document, ui)
-			clock.advance(MIN_DURATION)
-			tracker:endSession(document, ui, "document_close")
-
-			assert.are.equal(0, store.sessions[1].total_pages)
-		end)
-
-		it("falls back to the document's own properties when metadata extraction fails", function()
-			local tracker, store, clock = trackerWith()
-			local document = documentAt("/body/DocFragment[1]")
-			-- No doc_props: BookMetadata reaches into it and raises, which is
-			-- the failure the fallback exists for.
-			local ui = { document = document, view = { state = { page = 1 } } }
-
-			tracker:startSession(document, ui)
-			clock.advance(MIN_DURATION)
-			tracker:endSession(document, ui, "document_close")
-
-			assert.are.equal(TITLE, store.sessions[1].book_title)
-			assert.are.equal(AUTHOR, store.sessions[1].book_author)
 		end)
 
 		it("does not start without a document", function()
@@ -343,42 +299,7 @@ describe("SessionTracker", function()
 	end)
 
 	describe("updatePosition", function()
-		it("follows the page without capturing a position on every turn", function()
-			local tracker, store, clock = trackerWith()
-			local document = documentAt("/body/DocFragment[1]")
-			local ui = uiFor(document, 1)
-
-			tracker:startSession(document, ui)
-			clock.advance(CAPTURE_INTERVAL_SECONDS - 1)
-			document.xpointer = "/body/DocFragment[2]"
-			tracker:updatePosition(document, ui, 7)
-
-			-- Ended without a document, so nothing recaptures: what is saved is
-			-- what the page turns tracked.
-			clock.advance(MIN_DURATION)
-			tracker:endSession(nil, nil, "app_exit")
-
-			assert.are.equal("/body/DocFragment[1]", store.sessions[1].end_position)
-			assert.are.equal(7, store.sessions[1].end_page)
-		end)
-
-		it("captures the position again once the interval has passed", function()
-			local tracker, store, clock = trackerWith()
-			local document = documentAt("/body/DocFragment[1]")
-			local ui = uiFor(document, 1)
-
-			tracker:startSession(document, ui)
-			clock.advance(CAPTURE_INTERVAL_SECONDS)
-			document.xpointer = "/body/DocFragment[2]"
-			tracker:updatePosition(document, ui, 7)
-
-			clock.advance(MIN_DURATION)
-			tracker:endSession(nil, nil, "app_exit")
-
-			assert.are.equal("/body/DocFragment[2]", store.sessions[1].end_position)
-		end)
-
-		it("captures the position when there is no page number to go on", function()
+		it("follows the position on every page turn", function()
 			local tracker, store, clock = trackerWith()
 			local document = documentAt("/body/DocFragment[1]")
 			local ui = uiFor(document, 1)
@@ -386,12 +307,48 @@ describe("SessionTracker", function()
 			tracker:startSession(document, ui)
 			clock.advance(1)
 			document.xpointer = "/body/DocFragment[2]"
+			tracker:updatePosition(document, ui, 7)
+
+			-- Ended without a document, so nothing recaptures: what is saved is
+			-- what the page turn tracked.
+			clock.advance(MIN_DURATION)
+			tracker:endSession(nil, nil, "app_exit")
+
+			assert.are.equal("/body/DocFragment[2]", store.sessions[1].end_position)
+			assert.are.equal(7, store.sessions[1].end_page)
+		end)
+
+		it("asks crengine where the screen starts once per page turn", function()
+			-- The tracked position and the Page View's start are the same
+			-- reading, and a page turn waits for every call.
+			local tracker, _, clock = trackerWith()
+			local document = bookOpenAt(3)
+			local ui = pageModeUiFor(document)
+
+			tracker:startSession(document, ui)
+			clock.advance(20)
+			spy.on(document, "getXPointer")
+			turnTo(tracker, document, ui, 4)
+
+			assert.spy(document.getXPointer).was_called(1)
+		end)
+
+		it("takes the page from the screen when the update names none", function()
+			local tracker, store, clock = trackerWith()
+			local document = documentAt("/body/DocFragment[1]")
+			local ui = uiFor(document, 1)
+
+			tracker:startSession(document, ui)
+			clock.advance(1)
+			document.xpointer = "/body/DocFragment[2]"
+			ui.view.state.page = 9
 			tracker:updatePosition(document, ui, nil)
 
 			clock.advance(MIN_DURATION)
 			tracker:endSession(nil, nil, "app_exit")
 
 			assert.are.equal("/body/DocFragment[2]", store.sessions[1].end_position)
+			assert.are.equal(9, store.sessions[1].end_page)
 		end)
 
 		it("splits the sitting at a long gap, ending the old one where it stopped", function()
@@ -400,7 +357,7 @@ describe("SessionTracker", function()
 			local ui = uiFor(document, 1)
 
 			tracker:startSession(document, ui)
-			clock.advance(CAPTURE_INTERVAL_SECONDS)
+			clock.advance(MIN_DURATION)
 			document.xpointer = "/body/DocFragment[2]"
 			tracker:updatePosition(document, ui, 7)
 			local stopped_at = clock.now()
@@ -415,7 +372,6 @@ describe("SessionTracker", function()
 			local ended = store.sessions[1]
 			assert.are.equal(START_TIME, ended.start_time)
 			assert.are.equal(stopped_at, ended.end_time)
-			assert.are.equal(CAPTURE_INTERVAL_SECONDS, ended.duration_seconds)
 			-- Where reading stopped, not where the reader turned up hours later.
 			assert.are.equal("/body/DocFragment[2]", ended.end_position)
 			assert.are.equal(7, ended.end_page)
@@ -456,7 +412,6 @@ describe("SessionTracker", function()
 			assert.are.equal("/body/DocFragment[4]", session.end_position)
 			assert.are.equal(88, session.end_page)
 			assert.are.equal(START_TIME + MIN_DURATION, session.end_time)
-			assert.are.equal(MIN_DURATION, session.duration_seconds)
 			assert.is_false(tracker:hasActiveSession())
 		end)
 
@@ -466,7 +421,7 @@ describe("SessionTracker", function()
 			local ui = uiFor(document, 1)
 
 			tracker:startSession(document, ui)
-			clock.advance(CAPTURE_INTERVAL_SECONDS)
+			clock.advance(MIN_DURATION)
 			document.xpointer = "/body/DocFragment[3]"
 			tracker:updatePosition(document, ui, 12)
 			local stopped_at = clock.now()
@@ -480,7 +435,6 @@ describe("SessionTracker", function()
 
 			local session = store.sessions[1]
 			assert.are.equal(stopped_at, session.end_time)
-			assert.are.equal(CAPTURE_INTERVAL_SECONDS, session.duration_seconds)
 			-- Not recaptured: an end position taken now would be the wrong page,
 			-- and one equal to the start makes the server drop the session.
 			assert.are.equal("/body/DocFragment[3]", session.end_position)
@@ -668,8 +622,7 @@ describe("SessionTracker", function()
 		end)
 
 		it("drops the open Page View of a session a gap ended at its last page turn", function()
-			-- Its time on screen would be the idle gap, not reading, and the
-			-- server would drop it for ending after its session.
+			-- Its time on screen would be the idle gap, not reading.
 			local tracker, store, clock = trackerWith()
 			local document = bookOpenAt(3)
 			local ui = pageModeUiFor(document)
@@ -772,20 +725,24 @@ describe("SessionTracker", function()
 			assert.are.same({}, store.sessions[1].page_views)
 		end)
 
-		it("records no Page View for a screen crengine cannot place", function()
-			local tracker, store, clock = trackerWith()
-			local document = bookOpenAt(3)
-			document.getPageXPointer = function()
-				return ""
-			end
-			local ui = pageModeUiFor(document)
+		-- crengine answers a position it cannot place as an empty XPointer, at
+		-- either end of the screen.
+		for _, unplaced in ipairs({ "getXPointer", "getPageXPointer" }) do
+			it("records no Page View for a screen whose " .. unplaced .. " crengine cannot place", function()
+				local tracker, store, clock = trackerWith()
+				local document = bookOpenAt(3)
+				document[unplaced] = function()
+					return ""
+				end
+				local ui = pageModeUiFor(document)
 
-			tracker:startSession(document, ui)
-			clock.advance(MIN_DURATION)
-			tracker:endSession(document, ui, "document_close")
+				tracker:startSession(document, ui)
+				clock.advance(MIN_DURATION)
+				tracker:endSession(document, ui, "document_close")
 
-			assert.are.same({}, store.sessions[1].page_views)
-		end)
+				assert.are.same({}, store.sessions[1].page_views)
+			end)
+		end
 
 		it("opens no Page View when the UI cannot say which page is on screen", function()
 			local tracker, store, clock = trackerWith()
@@ -876,7 +833,7 @@ describe("SessionTracker", function()
 			assert.are.equal("xpointer", sessions[1].position_type)
 			assert.are.equal("/body/DocFragment[1]", sessions[1].start_position)
 			assert.is_not_nil(sessions[1].id)
-			assert.is_nil(sessions[1].book_title)
+			assert.is_nil(sessions[1].book_file)
 		end)
 
 		it("answers each session with its Page Views", function()
