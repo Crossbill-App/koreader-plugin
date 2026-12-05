@@ -283,7 +283,7 @@ end
 --- Get book metadata from server by client_book_id
 -- @param client_book_id string The client-side book ID (hash of title|author)
 -- @return number|nil HTTP status code
--- @return table|nil Response data containing book_id, bookname, author, has_ebook
+-- @return table|nil Response data containing book_id, bookname, author
 -- @return any Error message, nil on success
 function ApiClient:getBookMetadata(client_book_id)
 	return self:_authorizedGet("/ereader/books/" .. client_book_id, "book metadata")

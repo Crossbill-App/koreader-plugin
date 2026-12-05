@@ -422,7 +422,7 @@ describe("ApiClient", function()
 	end)
 
 	describe("uploadBook", function()
-		local BOOK = { book_id = 1, bookname = "Dune", author = "Frank Herbert", has_ebook = true }
+		local BOOK = { book_id = 1, bookname = "Dune", author = "Frank Herbert" }
 
 		--- Upload a book with a successful server answer
 		-- @param page_count number|nil The page count to send
