@@ -589,7 +589,7 @@ end
 -- a fetch that failed for another reason says nothing about whether the book is
 -- there.
 -- @param client_book_id string The client book ID (hash of title|author)
--- @return table|nil Server metadata containing has_ebook, etc. or nil if not found
+-- @return table|nil Server metadata, or nil if not found
 -- @return any|nil The error the fetch failed with
 function SyncService:_getServerBookMetadata(client_book_id)
 	local code, metadata, err = self.api_client:getBookMetadata(client_book_id)
