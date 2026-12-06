@@ -74,7 +74,7 @@ describe("HighlightExtractor", function()
 			assert.are.same({}, extractor:getHighlightsFromMemory())
 		end)
 
-		it("maps every field of an annotation onto the highlight", function()
+		it("maps an annotation onto the highlight without its chapter title", function()
 			local extractor = extractorFor({
 				annotation = annotationModule({
 					{
@@ -98,7 +98,6 @@ describe("HighlightExtractor", function()
 				page = 42,
 				start_xpoint = "/body/DocFragment[3]/p[1]/text()[0]",
 				end_xpoint = "/body/DocFragment[3]/p[1]/text()[19]",
-				chapter = "Book One",
 				color = "yellow",
 				drawer = "underscore",
 			}, extractor:getHighlightsFromMemory()[1])

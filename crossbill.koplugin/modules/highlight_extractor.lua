@@ -57,7 +57,6 @@ local function formatHighlight(annotation)
 		page = annotation.pageno or annotation.page,
 		start_xpoint = asXpoint(annotation.pos0),
 		end_xpoint = asXpoint(annotation.pos1),
-		chapter = annotation.chapter or nil,
 		color = annotation.color or nil,
 		drawer = annotation.drawer or nil,
 	}
