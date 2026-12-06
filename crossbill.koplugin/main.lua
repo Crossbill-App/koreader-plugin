@@ -170,7 +170,7 @@ function CrossbillSync:addToMainMenu(menu_items)
 		on_toggle_session_tracking = function()
 			-- End current session before disabling tracking
 			if self:isSessionTrackingActive() then
-				self.session_tracker:endSession(self.ui.document, self.ui, "tracking_disabled")
+				self.session_tracker:endSession("tracking_disabled")
 			end
 			local enabled = self.settings:toggleSessionTracking()
 			UI.showSessionTrackingToggled(enabled)
@@ -440,7 +440,7 @@ function CrossbillSync:_runSync(is_autosync)
 
 		-- End current session before sync so it gets included
 		if self:isSessionTrackingActive() and self.session_tracker:hasActiveSession() then
-			self.session_tracker:endSession(self.ui.document, self.ui, "manual_sync")
+			self.session_tracker:endSession("manual_sync")
 		end
 
 		local success, err = pcall(function()
@@ -603,7 +603,7 @@ end
 --- Called when document is closed
 function CrossbillSync:onCloseDocument()
 	if self:isSessionTrackingActive() then
-		self.session_tracker:endSession(self.ui.document, self.ui, "document_close")
+		self.session_tracker:endSession("document_close")
 	end
 	if self.flashcard_viewer then
 		self.flashcard_viewer:onClose()
@@ -617,7 +617,7 @@ function CrossbillSync:onSuspend()
 		return false
 	end
 	if self:isSessionTrackingActive() then
-		self.session_tracker:endSession(self.ui.document, self.ui, "suspend")
+		self.session_tracker:endSession("suspend")
 	end
 	if self.settings:isAutosyncEnabled() then
 		log.info("Auto-syncing on suspend")
@@ -632,7 +632,7 @@ function CrossbillSync:onExit()
 		return false
 	end
 	if self:isSessionTrackingActive() then
-		self.session_tracker:endSession(self.ui.document, self.ui, "app_exit")
+		self.session_tracker:endSession("app_exit")
 	end
 	if self.settings:isAutosyncEnabled() then
 		log.info("Auto-syncing on exit")

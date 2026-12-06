@@ -39,30 +39,12 @@ local function fakeClock(start)
 	return clock
 end
 
---- Build a reflowable document whose position the test can move
--- Reflowable, so the tracker records XPointers; see `pagedDocument` for the
--- EPUB that KOReader opened with MuPDF instead.
--- @param xpointer string Where the reader is
--- @return table The document stand-in
-local function documentAt(xpointer)
-	return {
-		file = FILE,
-		xpointer = xpointer,
-		getXPointer = function(self)
-			return self.xpointer
-		end,
-	}
-end
-
 --- Build an EPUB that KOReader opened as a paged document
 -- What "Open with... MuPDF" produces: the file still ends in .epub, so the
 -- plugin is active, but the document has pages and no XPointer method at all.
 -- @return table The document stand-in
 local function pagedDocument()
-	local document = documentAt(nil)
-	document.getXPointer = nil
-	document.info = { has_pages = true }
-	return document
+	return { file = FILE, info = { has_pages = true } }
 end
 
 --- Build the reader UI around a document
@@ -96,10 +78,12 @@ end
 -- @return table The document stand-in, with `page`, `layout` and
 --   `visible_page_numbers` for the test to change
 local function bookOpenAt(page)
-	local document = documentAt(nil)
-	document.page = page
-	document.layout = nil
-	document.visible_page_numbers = 1
+	local document = {
+		file = FILE,
+		page = page,
+		layout = nil,
+		visible_page_numbers = 1,
+	}
 	document.getXPointer = function(self)
 		return pageStart(self.page, self.layout)
 	end
@@ -213,40 +197,40 @@ describe("SessionTracker", function()
 	end)
 
 	describe("startSession", function()
-		it("tracks a session from where the reader is", function()
+		it("hands the store the session's times, device and Page Views, and no position", function()
 			local tracker, store, clock = trackerWith()
-			local document = documentAt("/body/DocFragment[3]")
-			local ui = uiFor(document, 42)
+			local document = bookOpenAt(3)
+			local ui = pageModeUiFor(document)
 
 			tracker:startSession(document, ui)
 			assert.is_true(tracker:hasActiveSession())
 
 			clock.advance(MIN_DURATION)
-			tracker:endSession(document, ui, "document_close")
+			tracker:endSession("document_close")
 
 			local session = store.sessions[1]
 			assert.are.equal(FILE, session.book_file)
 			assert.are.equal("md5:" .. FILE, session.book_hash)
-			assert.are.equal("xpointer", session.position_type)
-			assert.are.equal("/body/DocFragment[3]", session.start_position)
-			assert.are.equal(42, session.start_page)
 			assert.are.equal(START_TIME, session.start_time)
+			assert.are.equal(START_TIME + MIN_DURATION, session.end_time)
 			assert.is_true(type(session.device_id) == "string" and session.device_id ~= "")
-		end)
-
-		it("records the page, not an XPointer, for an EPUB opened as a paged document", function()
-			local tracker, store, clock = trackerWith()
-			local document = pagedDocument()
-			local ui = uiFor(document, 17)
-
-			tracker:startSession(document, ui)
-			clock.advance(MIN_DURATION)
-			tracker:endSession(document, ui, "document_close")
-
-			local session = store.sessions[1]
-			assert.are.equal("page", session.position_type)
-			assert.are.equal("17", session.start_position)
-			assert.are.equal(17, session.start_page)
+			assert.are.equal(1, #session.page_views)
+			local columns = {}
+			for column in pairs(session) do
+				table.insert(columns, column)
+			end
+			table.sort(columns)
+			-- id and synced are the fake store's own bookkeeping.
+			assert.are.same({
+				"book_file",
+				"book_hash",
+				"device_id",
+				"end_time",
+				"id",
+				"page_views",
+				"start_time",
+				"synced",
+			}, columns)
 		end)
 
 		it("does not start without a document", function()
@@ -261,10 +245,10 @@ describe("SessionTracker", function()
 			-- Every such document would otherwise share one hash, and their
 			-- sessions would reach the server as a single book.
 			local tracker, store, clock = trackerWith()
-			local document = documentAt("/body/DocFragment[1]")
+			local document = bookOpenAt(3)
 			document.file = nil
 
-			tracker:startSession(document, uiFor(document, 1))
+			tracker:startSession(document, pageModeUiFor(document))
 			assert.is_false(tracker:hasActiveSession())
 
 			clock.advance(MIN_DURATION)
@@ -275,52 +259,31 @@ describe("SessionTracker", function()
 			local store = FakeSessionStore:new()
 			store.fails_at = "open"
 			local tracker = trackerWith({ store = store })
-			local document = documentAt("/body/DocFragment[1]")
+			local document = bookOpenAt(3)
 
-			tracker:startSession(document, uiFor(document, 1))
+			tracker:startSession(document, pageModeUiFor(document))
 
 			assert.is_false(tracker:hasActiveSession())
 		end)
 
 		it("ends the session already running before starting another", function()
 			local tracker, store, clock = trackerWith()
-			local document = documentAt("/body/DocFragment[1]")
-			local ui = uiFor(document, 1)
+			local document = bookOpenAt(3)
+			local ui = pageModeUiFor(document)
 
 			tracker:startSession(document, ui)
 			clock.advance(MIN_DURATION)
-			document.xpointer = "/body/DocFragment[2]"
 			tracker:startSession(document, ui)
 
 			assert.are.equal(1, #store.sessions)
-			assert.are.equal("/body/DocFragment[2]", store.sessions[1].end_position)
+			assert.are.equal(START_TIME + MIN_DURATION, store.sessions[1].end_time)
 			assert.is_true(tracker:hasActiveSession())
 		end)
 	end)
 
 	describe("updatePosition", function()
-		it("follows the position on every page turn", function()
-			local tracker, store, clock = trackerWith()
-			local document = documentAt("/body/DocFragment[1]")
-			local ui = uiFor(document, 1)
-
-			tracker:startSession(document, ui)
-			clock.advance(1)
-			document.xpointer = "/body/DocFragment[2]"
-			tracker:updatePosition(document, ui, 7)
-
-			-- Ended without a document, so nothing recaptures: what is saved is
-			-- what the page turn tracked.
-			clock.advance(MIN_DURATION)
-			tracker:endSession(nil, nil, "app_exit")
-
-			assert.are.equal("/body/DocFragment[2]", store.sessions[1].end_position)
-			assert.are.equal(7, store.sessions[1].end_page)
-		end)
-
 		it("asks crengine where the screen starts once per page turn", function()
-			-- The tracked position and the Page View's start are the same
-			-- reading, and a page turn waits for every call.
+			-- A page turn waits for every call.
 			local tracker, _, clock = trackerWith()
 			local document = bookOpenAt(3)
 			local ui = pageModeUiFor(document)
@@ -333,122 +296,83 @@ describe("SessionTracker", function()
 			assert.spy(document.getXPointer).was_called(1)
 		end)
 
-		it("takes the page from the screen when the update names none", function()
+		it("splits the sitting at a long gap, ending the old one at its last page turn", function()
 			local tracker, store, clock = trackerWith()
-			local document = documentAt("/body/DocFragment[1]")
-			local ui = uiFor(document, 1)
-
-			tracker:startSession(document, ui)
-			clock.advance(1)
-			document.xpointer = "/body/DocFragment[2]"
-			ui.view.state.page = 9
-			tracker:updatePosition(document, ui, nil)
-
-			clock.advance(MIN_DURATION)
-			tracker:endSession(nil, nil, "app_exit")
-
-			assert.are.equal("/body/DocFragment[2]", store.sessions[1].end_position)
-			assert.are.equal(9, store.sessions[1].end_page)
-		end)
-
-		it("splits the sitting at a long gap, ending the old one where it stopped", function()
-			local tracker, store, clock = trackerWith()
-			local document = documentAt("/body/DocFragment[1]")
-			local ui = uiFor(document, 1)
+			local document = bookOpenAt(3)
+			local ui = pageModeUiFor(document)
 
 			tracker:startSession(document, ui)
 			clock.advance(MIN_DURATION)
-			document.xpointer = "/body/DocFragment[2]"
-			tracker:updatePosition(document, ui, 7)
+			turnTo(tracker, document, ui, 4)
 			local stopped_at = clock.now()
 
-			-- The book is put down, and picked up again much later somewhere
-			-- else entirely.
+			-- The book is put down, and picked up again much later.
 			clock.advance(ACTIVITY_GAP_SECONDS + 1)
-			document.xpointer = "/body/DocFragment[9]"
-			tracker:updatePosition(document, uiFor(document, 50), 50)
+			turnTo(tracker, document, ui, 6)
 
 			assert.are.equal(1, #store.sessions)
 			local ended = store.sessions[1]
 			assert.are.equal(START_TIME, ended.start_time)
 			assert.are.equal(stopped_at, ended.end_time)
-			-- Where reading stopped, not where the reader turned up hours later.
-			assert.are.equal("/body/DocFragment[2]", ended.end_position)
-			assert.are.equal(7, ended.end_page)
 
 			-- And a fresh sitting is running from where the book was reopened.
 			assert.is_true(tracker:hasActiveSession())
 			clock.advance(MIN_DURATION)
-			tracker:endSession(nil, nil, "app_exit")
+			tracker:endSession("app_exit")
 
 			local resumed = store.sessions[2]
 			assert.are.equal(stopped_at + ACTIVITY_GAP_SECONDS + 1, resumed.start_time)
-			assert.are.equal("/body/DocFragment[9]", resumed.start_position)
 		end)
 
 		it("does nothing without a session to update", function()
 			local tracker, store = trackerWith()
-			local document = documentAt("/body/DocFragment[1]")
+			local document = bookOpenAt(3)
 
-			tracker:updatePosition(document, uiFor(document, 1), 3)
+			tracker:updatePosition(document, pageModeUiFor(document), 3)
 
 			assert.are.equal(0, #store.sessions)
 		end)
 	end)
 
 	describe("endSession", function()
-		it("saves where the reader had got to", function()
+		it("saves the session as ending now", function()
 			local tracker, store, clock = trackerWith()
-			local document = documentAt("/body/DocFragment[1]")
-			local ui = uiFor(document, 1)
+			local document = bookOpenAt(3)
+			local ui = pageModeUiFor(document)
 
 			tracker:startSession(document, ui)
 			clock.advance(MIN_DURATION)
-			document.xpointer = "/body/DocFragment[4]"
-			ui.view.state.page = 88
-			tracker:endSession(document, ui, "document_close")
+			tracker:endSession("document_close")
 
-			local session = store.sessions[1]
-			assert.are.equal("/body/DocFragment[4]", session.end_position)
-			assert.are.equal(88, session.end_page)
-			assert.are.equal(START_TIME + MIN_DURATION, session.end_time)
+			assert.are.equal(START_TIME + MIN_DURATION, store.sessions[1].end_time)
 			assert.is_false(tracker:hasActiveSession())
 		end)
 
 		it("ends at the last activity when reading stopped long ago", function()
 			local tracker, store, clock = trackerWith()
-			local document = documentAt("/body/DocFragment[1]")
-			local ui = uiFor(document, 1)
+			local document = bookOpenAt(3)
+			local ui = pageModeUiFor(document)
 
 			tracker:startSession(document, ui)
 			clock.advance(MIN_DURATION)
-			document.xpointer = "/body/DocFragment[3]"
-			tracker:updatePosition(document, ui, 12)
+			turnTo(tracker, document, ui, 4)
 			local stopped_at = clock.now()
 
-			-- The device suspended without telling us and came back much later,
-			-- showing wherever it was reopened.
+			-- The device suspended without telling us and came back much later.
 			clock.advance(ACTIVITY_GAP_SECONDS + 1)
-			document.xpointer = "/body/DocFragment[9]"
-			ui.view.state.page = 200
-			tracker:endSession(document, ui, "suspend")
+			tracker:endSession("suspend")
 
-			local session = store.sessions[1]
-			assert.are.equal(stopped_at, session.end_time)
-			-- Not recaptured: an end position taken now would be the wrong page,
-			-- and one equal to the start makes the server drop the session.
-			assert.are.equal("/body/DocFragment[3]", session.end_position)
-			assert.are.equal(12, session.end_page)
+			assert.are.equal(stopped_at, store.sessions[1].end_time)
 		end)
 
 		it("discards a sitting shorter than the configured minimum", function()
 			local tracker, store, clock = trackerWith()
-			local document = documentAt("/body/DocFragment[1]")
-			local ui = uiFor(document, 1)
+			local document = bookOpenAt(3)
+			local ui = pageModeUiFor(document)
 
 			tracker:startSession(document, ui)
 			clock.advance(MIN_DURATION - 1)
-			tracker:endSession(document, ui, "document_close")
+			tracker:endSession("document_close")
 
 			assert.are.equal(0, #store.sessions)
 			assert.is_false(tracker:hasActiveSession())
@@ -456,21 +380,34 @@ describe("SessionTracker", function()
 
 		it("keeps a sitting of exactly the minimum", function()
 			local tracker, store, clock = trackerWith()
-			local document = documentAt("/body/DocFragment[1]")
-			local ui = uiFor(document, 1)
+			local document = bookOpenAt(3)
+			local ui = pageModeUiFor(document)
 
 			tracker:startSession(document, ui)
 			clock.advance(MIN_DURATION)
-			tracker:endSession(document, ui, "document_close")
+			tracker:endSession("document_close")
 
 			assert.are.equal(1, #store.sessions)
 		end)
 
+		it("discards a sitting that recorded no Page View, which the server refuses", function()
+			local tracker, store, clock = trackerWith()
+			local document = bookOpenAt(3)
+			local ui = pageModeUiFor(document)
+			ui.view.view_mode = "scroll"
+
+			tracker:startSession(document, ui)
+			clock.advance(MIN_DURATION)
+			tracker:endSession("document_close")
+
+			assert.are.equal(0, #store.sessions)
+			assert.is_false(tracker:hasActiveSession())
+		end)
+
 		it("does nothing without a session to end", function()
 			local tracker, store = trackerWith()
-			local document = documentAt("/body/DocFragment[1]")
 
-			tracker:endSession(document, uiFor(document, 1), "document_close")
+			tracker:endSession("document_close")
 
 			assert.are.equal(0, #store.sessions)
 		end)
@@ -478,15 +415,15 @@ describe("SessionTracker", function()
 		it("drops a session the store could not take, rather than raising", function()
 			local store = FakeSessionStore:new()
 			local tracker, _, clock = trackerWith({ store = store })
-			local document = documentAt("/body/DocFragment[1]")
-			local ui = uiFor(document, 1)
+			local document = bookOpenAt(3)
+			local ui = pageModeUiFor(document)
 
 			tracker:startSession(document, ui)
 			clock.advance(MIN_DURATION)
 			store.fails_at = "saveSession"
 
 			assert.has_no.errors(function()
-				tracker:endSession(document, ui, "document_close")
+				tracker:endSession("document_close")
 			end)
 			assert.is_false(tracker:hasActiveSession())
 		end)
@@ -502,7 +439,7 @@ describe("SessionTracker", function()
 			clock.advance(20)
 			turnTo(tracker, document, ui, 4)
 			clock.advance(50)
-			tracker:endSession(document, ui, "document_close")
+			tracker:endSession("document_close")
 
 			assert.are.same({
 				{
@@ -532,7 +469,7 @@ describe("SessionTracker", function()
 			document.layout = "bigger-font"
 			turnTo(tracker, document, ui, 3)
 			clock.advance(40)
-			tracker:endSession(document, ui, "document_close")
+			tracker:endSession("document_close")
 
 			local page_views = store.sessions[1].page_views
 			assert.are.equal(2, #page_views)
@@ -555,7 +492,7 @@ describe("SessionTracker", function()
 			clock.advance(30)
 			turnTo(tracker, document, ui, 3)
 			clock.advance(40)
-			tracker:endSession(document, ui, "document_close")
+			tracker:endSession("document_close")
 
 			assert.are.same({
 				{
@@ -575,11 +512,11 @@ describe("SessionTracker", function()
 
 			tracker:startSession(document, ui)
 			clock.advance(MIN_DURATION)
-			tracker:endSession(document, ui, "suspend")
+			tracker:endSession("suspend")
 			clock.advance(600)
 			tracker:startSession(document, ui)
 			clock.advance(MIN_DURATION)
-			tracker:endSession(document, ui, "suspend")
+			tracker:endSession("suspend")
 
 			assert.are.equal(2, #store.sessions)
 			assert.are.same({
@@ -609,7 +546,7 @@ describe("SessionTracker", function()
 			clock.advance(20)
 			turnTo(tracker, document, ui, BOOK_PAGES)
 			clock.advance(MIN_DURATION)
-			tracker:endSession(document, ui, "document_close")
+			tracker:endSession("document_close")
 
 			assert.are.same({
 				{
@@ -664,7 +601,7 @@ describe("SessionTracker", function()
 			turnTo(tracker, document, ui, 6)
 			local picked_up_at = clock.now()
 			clock.advance(MIN_DURATION)
-			tracker:endSession(document, ui, "document_close")
+			tracker:endSession("document_close")
 
 			assert.are.same({
 				{
@@ -685,7 +622,7 @@ describe("SessionTracker", function()
 			clock.advance(MIN_DURATION)
 			turnTo(tracker, document, ui, 4)
 			clock.advance(ACTIVITY_GAP_SECONDS + 1)
-			tracker:endSession(document, ui, "suspend")
+			tracker:endSession("suspend")
 
 			assert.are.equal(1, #store.sessions[1].page_views)
 			assert.are.equal(MIN_DURATION, store.sessions[1].page_views[1].duration_seconds)
@@ -700,7 +637,7 @@ describe("SessionTracker", function()
 
 			tracker:startSession(document, ui)
 			clock.advance(MIN_DURATION)
-			tracker:endSession(document, ui, "document_close")
+			tracker:endSession("document_close")
 
 			assert.are.same({
 				{
@@ -714,15 +651,24 @@ describe("SessionTracker", function()
 
 		it("records no Page View for a spread that reaches the book's last page", function()
 			local tracker, store, clock = trackerWith()
-			local document = bookOpenAt(BOOK_PAGES - 1)
+			local document = bookOpenAt(BOOK_PAGES - 3)
 			document.visible_page_numbers = 2
 			local ui = pageModeUiFor(document)
 
 			tracker:startSession(document, ui)
+			clock.advance(20)
+			turnTo(tracker, document, ui, BOOK_PAGES - 1)
 			clock.advance(MIN_DURATION)
-			tracker:endSession(document, ui, "document_close")
+			tracker:endSession("document_close")
 
-			assert.are.same({}, store.sessions[1].page_views)
+			assert.are.same({
+				{
+					start_xpoint = "/body/DocFragment[2]/p[7]@default",
+					end_xpoint = "/body/DocFragment[2]/p[9]@default",
+					shown_at = START_TIME,
+					duration_seconds = 20,
+				},
+			}, store.sessions[1].page_views)
 		end)
 
 		-- crengine answers a position it cannot place as an empty XPointer, at
@@ -731,16 +677,25 @@ describe("SessionTracker", function()
 			it("records no Page View for a screen whose " .. unplaced .. " crengine cannot place", function()
 				local tracker, store, clock = trackerWith()
 				local document = bookOpenAt(3)
-				document[unplaced] = function()
-					return ""
-				end
 				local ui = pageModeUiFor(document)
 
 				tracker:startSession(document, ui)
+				clock.advance(20)
+				document[unplaced] = function()
+					return ""
+				end
+				turnTo(tracker, document, ui, 4)
 				clock.advance(MIN_DURATION)
-				tracker:endSession(document, ui, "document_close")
+				tracker:endSession("document_close")
 
-				assert.are.same({}, store.sessions[1].page_views)
+				assert.are.same({
+					{
+						start_xpoint = "/body/DocFragment[2]/p[3]@default",
+						end_xpoint = "/body/DocFragment[2]/p[4]@default",
+						shown_at = START_TIME,
+						duration_seconds = 20,
+					},
+				}, store.sessions[1].page_views)
 			end)
 		end
 
@@ -751,25 +706,19 @@ describe("SessionTracker", function()
 			ui.view.state.page = nil
 
 			tracker:startSession(document, ui)
-			clock.advance(MIN_DURATION)
-			tracker:endSession(document, ui, "document_close")
-
-			assert.are.same({}, store.sessions[1].page_views)
-		end)
-
-		it("records no Page Views in scroll mode", function()
-			local tracker, store, clock = trackerWith()
-			local document = bookOpenAt(3)
-			local ui = pageModeUiFor(document)
-			ui.view.view_mode = "scroll"
-
-			tracker:startSession(document, ui)
 			clock.advance(20)
 			turnTo(tracker, document, ui, 4)
 			clock.advance(MIN_DURATION)
-			tracker:endSession(document, ui, "document_close")
+			tracker:endSession("document_close")
 
-			assert.are.same({}, store.sessions[1].page_views)
+			assert.are.same({
+				{
+					start_xpoint = "/body/DocFragment[2]/p[4]@default",
+					end_xpoint = "/body/DocFragment[2]/p[5]@default",
+					shown_at = START_TIME + 20,
+					duration_seconds = MIN_DURATION,
+				},
+			}, store.sessions[1].page_views)
 		end)
 
 		it("ends the open Page View when the reader switches to scroll mode", function()
@@ -785,13 +734,13 @@ describe("SessionTracker", function()
 			ui.view.view_mode = "scroll"
 			tracker:updatePosition(document, ui, nil)
 			clock.advance(MIN_DURATION)
-			tracker:endSession(document, ui, "document_close")
+			tracker:endSession("document_close")
 
 			assert.are.equal(1, #store.sessions[1].page_views)
 			assert.are.equal(20, store.sessions[1].page_views[1].duration_seconds)
 		end)
 
-		it("records no Page Views for an EPUB opened as a paged document", function()
+		it("saves no session for an EPUB opened as a paged document, which has no Page Views", function()
 			local tracker, store, clock = trackerWith()
 			local document = pagedDocument()
 			local ui = uiFor(document, 3)
@@ -801,37 +750,34 @@ describe("SessionTracker", function()
 			clock.advance(20)
 			tracker:updatePosition(document, ui, 4)
 			clock.advance(MIN_DURATION)
-			tracker:endSession(document, ui, "document_close")
+			tracker:endSession("document_close")
 
-			assert.are.same({}, store.sessions[1].page_views)
+			assert.are.equal(0, #store.sessions)
 		end)
 	end)
 
 	describe("reading back what was saved", function()
-		--- Save one finished session for a book
+		--- Save one finished session for the book
 		-- @param tracker table The tracker
 		-- @param clock table Its clock
-		-- @param document table The document to read
-		local function readFor(tracker, clock, document)
-			local ui = uiFor(document, 1)
+		local function readFor(tracker, clock)
+			local document = bookOpenAt(3)
+			local ui = pageModeUiFor(document)
 			tracker:startSession(document, ui)
 			clock.advance(MIN_DURATION)
-			tracker:endSession(document, ui, "document_close")
+			tracker:endSession("document_close")
 		end
 
 		it("answers a book's unsynced sessions", function()
 			local tracker, _, clock = trackerWith()
-			local document = documentAt("/body/DocFragment[1]")
 
-			readFor(tracker, clock, document)
+			readFor(tracker, clock)
 
 			local sessions = tracker:getUnsyncedSessionsForBook("md5:" .. FILE)
 			assert.are.equal(1, #sessions)
 			-- What the upload sends: the store answers those columns and the id,
 			-- not the whole row it wrote.
 			assert.are.equal(START_TIME, sessions[1].start_time)
-			assert.are.equal("xpointer", sessions[1].position_type)
-			assert.are.equal("/body/DocFragment[1]", sessions[1].start_position)
 			assert.is_not_nil(sessions[1].id)
 			assert.is_nil(sessions[1].book_file)
 		end)
@@ -843,7 +789,7 @@ describe("SessionTracker", function()
 
 			tracker:startSession(document, ui)
 			clock.advance(MIN_DURATION)
-			tracker:endSession(document, ui, "document_close")
+			tracker:endSession("document_close")
 
 			local sessions = tracker:getUnsyncedSessionsForBook("md5:" .. FILE)
 			assert.are.same({
@@ -858,9 +804,8 @@ describe("SessionTracker", function()
 
 		it("stops answering the sessions the server has taken", function()
 			local tracker, _, clock = trackerWith()
-			local document = documentAt("/body/DocFragment[1]")
 
-			readFor(tracker, clock, document)
+			readFor(tracker, clock)
 			local sessions = tracker:getUnsyncedSessionsForBook("md5:" .. FILE)
 
 			assert.is_true(tracker:markSessionsSynced({ sessions[1].id }))
@@ -880,9 +825,9 @@ describe("SessionTracker", function()
 	describe("close", function()
 		it("closes the store and forgets the sitting in progress", function()
 			local tracker, store = trackerWith()
-			local document = documentAt("/body/DocFragment[1]")
+			local document = bookOpenAt(3)
 
-			tracker:startSession(document, uiFor(document, 1))
+			tracker:startSession(document, pageModeUiFor(document))
 			tracker:close()
 
 			assert.is_true(store.closed)

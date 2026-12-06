@@ -4,9 +4,10 @@ In-memory stand-in for the session tracker's SQLite store.
 `modules/session_store` talks to `lua-ljsqlite3`, which does not exist outside
 KOReader, so the tracker takes its store as a dependency and specs hand it this
 one. It implements the same contract: a saved session keeps the columns it was
-given, `getUnsyncedSessionsForBook` answers a book's sessions oldest first --
-carrying only the columns the upload sends and the session's Page Views, the
-way the real query does -- and one marked synced stops being answered. Page
+given, `getUnsyncedSessionsForBook` answers a book's sessions that have Page
+Views, oldest first -- carrying only the columns the upload sends and the Page
+Views, the way the real query does -- and one marked synced stops being
+answered. Page
 Views outlive their session's sync until `deletePageViews` is asked to remove
 them.
 
@@ -96,11 +97,6 @@ local UNSYNCED_COLUMNS = {
 	"id",
 	"start_time",
 	"end_time",
-	"position_type",
-	"start_position",
-	"end_position",
-	"start_page",
-	"end_page",
 	"device_id",
 }
 
@@ -110,7 +106,7 @@ local UNSYNCED_COLUMNS = {
 function FakeSessionStore:getUnsyncedSessionsForBook(book_file_hash)
 	local found = {}
 	for _, session in ipairs(self.sessions) do
-		if session.book_hash == book_file_hash and not session.synced then
+		if session.book_hash == book_file_hash and not session.synced and #session.page_views > 0 then
 			local record = {}
 			for _, column in ipairs(UNSYNCED_COLUMNS) do
 				record[column] = session[column]

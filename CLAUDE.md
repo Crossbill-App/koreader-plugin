@@ -39,7 +39,7 @@ main.lua (CrossbillSync) - KOReader event handlers, the menu, and the wiring of 
 The push -- highlights and sessions out
     ├── BookMetadata       - Title, author and page count off the document
     ├── HighlightExtractor - Highlights from ReaderAnnotation's memory, or the sidecar on disk
-    ├── SessionTracker     - Decides what a reading session is, where the reader got to, and its Page Views
+    ├── SessionTracker     - Decides what a reading session is and records its Page Views
     ├── SessionStore       - Finished sessions and their Page Views as rows, and the queries the sync needs
     ├── SyncService        - Orders the sync: the book, the push, the pull, sessions, flashcards, digests
     ├── ApiClient          - Every server call, answering `code, data, error`
@@ -128,7 +128,8 @@ push and a pull:
    highlights from it, and `HighlightSnapshot` records what was placed, so the
    next sync can tell a deletion from a highlight that was never here
 5. `SessionTracker` decides what a session is and records a Page View for each
-   screen shown in page mode; `SessionStore` keeps them in SQLite
+   screen shown in page mode, keeping no session without one, which the server
+   refuses; `SessionStore` keeps them in SQLite
    (`crossbill_sessions.sqlite3`) until the same sync uploads them. A session
    and its Page Views are written in one transaction, because the server
    ignores the Page Views of a session it already has. Page Views stay on the
