@@ -13,11 +13,11 @@ local HighlightExtractor = {}
 HighlightExtractor.__index = HighlightExtractor
 
 --- Create a new HighlightExtractor instance
--- @param ui table The KOReader UI context (self.ui from plugin)
+-- @param annotation table|nil KOReader's ReaderAnnotation module (ui.annotation)
 -- @return HighlightExtractor instance
-function HighlightExtractor:new(ui)
+function HighlightExtractor:new(annotation)
 	local instance = setmetatable({}, HighlightExtractor)
-	instance.ui = ui
+	instance.annotation = annotation
 	return instance
 end
 
@@ -63,12 +63,12 @@ end
 -- list: the stale sidecar must not resurrect highlights deleted in memory.
 -- @return table|nil Array of highlights, or nil when ReaderAnnotation is absent
 function HighlightExtractor:getHighlightsFromMemory()
-	if not self.ui.annotation then
+	if not self.annotation then
 		log.dbg("ReaderAnnotation module not available")
 		return nil
 	end
 
-	local annotations = self.ui.annotation.annotations
+	local annotations = self.annotation.annotations
 	if not annotations then
 		log.dbg("No annotations in memory")
 		return nil

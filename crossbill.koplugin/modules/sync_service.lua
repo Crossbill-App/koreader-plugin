@@ -368,7 +368,7 @@ function SyncService:_syncHighlights(ui, client_book_id, doc_path, opts)
 	local result = { success = true, created = 0, skipped = 0, removed = 0, error = nil }
 
 	-- Extract highlights
-	local highlight_extractor = HighlightExtractor:new(ui)
+	local highlight_extractor = HighlightExtractor:new(ui.annotation)
 	local highlights = highlight_extractor:getHighlights(doc_path) or {}
 
 	log.dbg("Found", #highlights, "highlights")
