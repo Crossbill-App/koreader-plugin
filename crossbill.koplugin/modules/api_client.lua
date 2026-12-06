@@ -263,8 +263,8 @@ end
 -- @param device_id string|nil Identifier of the device the highlights came from
 -- @param removed_ids table|nil Server ids of highlights deleted on this device
 -- @return number|nil HTTP status code, 200 on success
--- @return table|nil Response data containing book_id, highlights_created,
---   highlights_skipped, highlights_removed
+-- @return table|nil Response data containing highlights_created,
+--   highlights_skipped, highlights_removed, highlights_refused
 -- @return any Error message, nil on success
 function ApiClient:uploadHighlights(client_book_id, highlights, device_id, removed_ids)
 	local payload = {

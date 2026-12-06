@@ -91,13 +91,12 @@ local function readerFor(opts)
 	return reader
 end
 
---- Build a server highlight item, placeable and resolvable by default
+--- Build a server highlight item, resolvable by default
 -- @param fields table|nil Overrides for the item
 -- @return table One item as the server's highlight list holds it
 local function serverItem(fields)
 	local item = {
 		id = 1,
-		placeable = true,
 		start_xpoint = XPOINT_A,
 		end_xpoint = XPOINT_B,
 		text = "the spice must flow",
@@ -200,25 +199,16 @@ describe("HighlightImporter", function()
 	end)
 
 	describe("skipping", function()
-		it("skips an item the server could not place", function()
-			local reader = readerFor()
-
-			local result = importer:replaceHighlights(reader, { serverItem({ placeable = false }) })
-
-			assert.are.equal(1, result.skipped_unplaceable)
-			assert.are.equal(0, result.inserted)
-		end)
-
 		it("skips an item missing a start or end position", function()
 			local reader = readerFor()
 
 			-- Spelled out rather than built by overriding, because an override
 			-- to nil simply leaves the default in place.
 			local result = importer:replaceHighlights(reader, {
-				{ placeable = true, end_xpoint = XPOINT_B },
-				{ placeable = true, start_xpoint = XPOINT_A },
-				{ placeable = true, start_xpoint = XPOINT_A, end_xpoint = "" },
-				{ placeable = true, start_xpoint = JSON_NULL, end_xpoint = XPOINT_B },
+				{ end_xpoint = XPOINT_B },
+				{ start_xpoint = XPOINT_A },
+				{ start_xpoint = XPOINT_A, end_xpoint = "" },
+				{ start_xpoint = JSON_NULL, end_xpoint = XPOINT_B },
 			})
 
 			assert.are.equal(4, result.skipped_unplaceable)
@@ -265,7 +255,7 @@ describe("HighlightImporter", function()
 
 			local result = importer:replaceHighlights(reader, {
 				serverItem(),
-				serverItem({ placeable = false }),
+				serverItem({ end_xpoint = "" }),
 				serverItem({ start_xpoint = XPOINT_C, end_xpoint = XPOINT_D }),
 			})
 
@@ -721,13 +711,13 @@ describe("HighlightImporter", function()
 			assert.are.same({}, result.placed)
 		end)
 
-		it("leaves out an item the server could not place", function()
+		it("leaves out an item missing a position", function()
 			-- A highlight that never reached the book must not be remembered as
 			-- applied, or the next diff reads it as deleted on the device.
 			local reader = readerFor()
 
 			local result = importer:replaceHighlights(reader, {
-				serverItem({ id = 7, placeable = false }),
+				serverItem({ id = 7, end_xpoint = "" }),
 				serverItem({ id = 12, start_xpoint = XPOINT_C, end_xpoint = XPOINT_D }),
 			})
 

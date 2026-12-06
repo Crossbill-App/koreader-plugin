@@ -7,8 +7,8 @@ memory the plugin cannot tell a highlight deleted on the device from one that
 never existed here, nor a fresh highlight from a stale echo of a removed one.
 
 A book enrols on its first successful pull, and only highlights the importer
-actually placed are recorded: an unplaceable one would later read as "deleted on
-the device". `findRemoved` then diffs the book's current highlights against that
+actually placed are recorded: a skipped one would later read as "deleted on the
+device". `findRemoved` then diffs the book's current highlights against that
 memory, which is how a deletion made on the device is recognised.
 
 The snapshot mirrors server state, so it is keyed by client_book_id (the hash of
