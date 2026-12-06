@@ -129,7 +129,7 @@ local function buildItems(ui, items, defaults, result)
 	for _, source in ipairs(items) do
 		local start_xpoint = asNonEmptyString(source.start_xpoint)
 		local end_xpoint = asNonEmptyString(source.end_xpoint)
-		if source.placeable ~= true or not start_xpoint or not end_xpoint then
+		if not start_xpoint or not end_xpoint then
 			result.skipped_unplaceable = result.skipped_unplaceable + 1
 		elseif not isInDocument(ui.document, start_xpoint) or not isInDocument(ui.document, end_xpoint) then
 			result.skipped_invalid = result.skipped_invalid + 1
