@@ -242,16 +242,4 @@ function SessionStore:markSessionsSynced(session_ids)
 	return self.store:exec(sql, session_ids)
 end
 
---- Delete the Page Views of the given sessions
--- @param session_ids table Array of session IDs the server has accepted
--- @return boolean Success status
-function SessionStore:deletePageViews(session_ids)
-	if not session_ids or #session_ids == 0 then
-		return true
-	end
-
-	local sql = "DELETE FROM page_views WHERE session_id IN (" .. placeholders(#session_ids) .. ")"
-	return self.store:exec(sql, session_ids)
-end
-
 return SessionStore

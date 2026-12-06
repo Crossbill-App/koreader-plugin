@@ -365,19 +365,6 @@ function SessionTracker:markSessionsSynced(session_ids)
 	end) or false
 end
 
---- Delete the Page Views of sessions the server has taken
--- @param session_ids table Array of session IDs
--- @return boolean Success status
-function SessionTracker:deletePageViews(session_ids)
-	if not self._initialized then
-		return false
-	end
-
-	return guarded("delete synced Page Views", function()
-		return self.store:deletePageViews(session_ids)
-	end) or false
-end
-
 --- Get unsynced sessions for a specific book
 -- @param book_file_hash string MD5 hash of the book file path
 -- @return table Array of session records for API upload

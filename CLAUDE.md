@@ -130,10 +130,10 @@ push and a pull:
 5. `SessionTracker` decides what a session is and records a Page View for each
    screen shown in page mode, keeping no session without one, which the server
    refuses; `SessionStore` keeps them in SQLite
-   (`crossbill_sessions.sqlite3`) until the same sync uploads them. A session
+   (`crossbill_sessions.sqlite3`) and the same sync uploads them. A session
    and its Page Views are written in one transaction, because the server
-   ignores the Page Views of a session it already has. Page Views stay on the
-   device after the sync unless the hidden setting `prune_synced_page_views` is on
+   ignores the Page Views of a session it already has. Synced sessions and
+   their Page Views are never deleted from the device
 6. `FlashcardService` uploads the ratings and suspends queued on the device,
    from every book and in chunks of 1000, then replaces this book's cached
    flashcards in `FlashcardStore` (`crossbill_flashcards.sqlite3`), each with

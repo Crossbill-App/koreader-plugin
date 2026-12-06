@@ -7,8 +7,7 @@ one. It implements the same contract: a saved session keeps the columns it was
 given, `getUnsyncedSessionsForBook` answers a book's sessions that have Page
 Views, oldest first -- carrying only the columns the upload sends and the Page
 Views, the way the real query does -- and one marked synced stops being
-answered. Page Views outlive their session's sync until `deletePageViews` is
-asked to remove them.
+answered, its Page Views kept with it.
 
 Follows `spec/support/fake_snapshot_store.lua`, down to `fails_at` for the tests
 that need a store to misbehave.
@@ -27,8 +26,8 @@ function FakeSessionStore:new()
 		opened_with = nil,
 		closed = false,
 		next_id = 1,
-		-- Set to "open", "saveSession", "markSessionsSynced" or
-		-- "deletePageViews" to make that call misbehave.
+		-- Set to "open", "saveSession" or "markSessionsSynced" to make that
+		-- call misbehave.
 		fails_at = nil,
 	}, FakeSessionStore)
 end
@@ -129,25 +128,6 @@ function FakeSessionStore:markSessionsSynced(session_ids)
 		for _, session in ipairs(self.sessions) do
 			if session.id == id then
 				session.synced = true
-			end
-		end
-	end
-
-	return true
-end
-
---- Delete the Page Views of the given sessions
--- @param session_ids table Array of session IDs
--- @return boolean Success status
-function FakeSessionStore:deletePageViews(session_ids)
-	if self.fails_at == "deletePageViews" then
-		return false
-	end
-
-	for _, id in ipairs(session_ids or {}) do
-		for _, session in ipairs(self.sessions) do
-			if session.id == id then
-				session.page_views = {}
 			end
 		end
 	end
