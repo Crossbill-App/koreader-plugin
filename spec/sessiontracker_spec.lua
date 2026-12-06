@@ -209,7 +209,6 @@ describe("SessionTracker", function()
 			tracker:endSession("document_close")
 
 			local session = store.sessions[1]
-			assert.are.equal(FILE, session.book_file)
 			assert.are.equal("md5:" .. FILE, session.book_hash)
 			assert.are.equal(START_TIME, session.start_time)
 			assert.are.equal(START_TIME + MIN_DURATION, session.end_time)
@@ -222,7 +221,6 @@ describe("SessionTracker", function()
 			table.sort(columns)
 			-- id and synced are the fake store's own bookkeeping.
 			assert.are.same({
-				"book_file",
 				"book_hash",
 				"device_id",
 				"end_time",
@@ -795,7 +793,7 @@ describe("SessionTracker", function()
 			-- not the whole row it wrote.
 			assert.are.equal(START_TIME, sessions[1].start_time)
 			assert.is_not_nil(sessions[1].id)
-			assert.is_nil(sessions[1].book_file)
+			assert.is_nil(sessions[1].book_hash)
 		end)
 
 		it("answers each session with its Page Views", function()

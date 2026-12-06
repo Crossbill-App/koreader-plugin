@@ -26,7 +26,6 @@ local DB_FILENAME = PluginIdentity.namespace .. "_sessions.sqlite3"
 local SCHEMA = [[
 CREATE TABLE IF NOT EXISTS sessions (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    book_file TEXT NOT NULL,
     book_hash TEXT NOT NULL,
     start_time INTEGER NOT NULL,
     end_time INTEGER NOT NULL,
@@ -54,6 +53,7 @@ CREATE INDEX IF NOT EXISTS idx_page_views_session_id ON page_views(session_id);
 -- The schema never alters a table it finds, so these drop the columns a
 -- reader's sessions table can still hold; DROP COLUMN keeps every row.
 local MIGRATIONS = {
+	"ALTER TABLE sessions DROP COLUMN book_file",
 	"ALTER TABLE sessions DROP COLUMN book_title",
 	"ALTER TABLE sessions DROP COLUMN book_author",
 	"ALTER TABLE sessions DROP COLUMN duration_seconds",
@@ -67,8 +67,8 @@ local MIGRATIONS = {
 
 local INSERT_SESSION = [[
 INSERT INTO sessions (
-    book_file, book_hash, start_time, end_time, device_id
-) VALUES (?, ?, ?, ?, ?)
+    book_hash, start_time, end_time, device_id
+) VALUES (?, ?, ?, ?)
 ]]
 
 -- What the upload sends, plus the id the sync marks synced by. A reader's rows
@@ -129,21 +129,15 @@ end
 -- In one transaction, so a session is never stored without its Page Views: the
 -- server ignores the Page Views of a session it already has, and a session
 -- uploaded without them would never get them.
--- @param session table {book_file, book_hash, start_time, end_time,
---   device_id}, already decided by the tracker, and `page_views`, an array of
---   {start_xpoint, end_xpoint, shown_at, duration_seconds}
+-- @param session table {book_hash, start_time, end_time, device_id}, already
+--   decided by the tracker, and `page_views`, an array of {start_xpoint,
+--   end_xpoint, shown_at, duration_seconds}
 -- @return boolean Success status
 function SessionStore:saveSession(session)
 	local saved = self.store:transaction(function(store)
 		local inserted = store:exec(
 			INSERT_SESSION,
-			SqliteStore.binds(
-				session.book_file,
-				session.book_hash,
-				session.start_time,
-				session.end_time,
-				session.device_id
-			)
+			SqliteStore.binds(session.book_hash, session.start_time, session.end_time, session.device_id)
 		)
 		if not inserted then
 			return false

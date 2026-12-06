@@ -150,8 +150,7 @@ end
 --   ends the open Page View and opens no other
 -- @param now number Unix time the screen appeared
 function SessionTracker:_showScreen(session, document, ui, page, now)
-	-- Page 0 is no screen, and its "next page" would be the start of the book.
-	local screen = page and page >= 1 and self:_captureScreen(document, ui, page)
+	local screen = page and self:_captureScreen(document, ui, page)
 	local open = session.open_page_view
 
 	-- KOReader reports a screen again that has not changed (a font gamma
@@ -218,7 +217,6 @@ function SessionTracker:startSession(document, ui)
 	local now = self.now()
 
 	self.current_session = {
-		book_file = file_path,
 		book_hash = book_hash,
 		start_time = now,
 		last_activity_time = now,
@@ -291,7 +289,6 @@ function SessionTracker:_saveSession(session, end_time, reason)
 
 	local saved = guarded("save a session", function()
 		return self.store:saveSession({
-			book_file = session.book_file,
 			book_hash = session.book_hash,
 			start_time = session.start_time,
 			end_time = end_time,
