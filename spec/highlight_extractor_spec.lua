@@ -4,15 +4,11 @@ local DocSettings = require("docsettings")
 local DOC_PATH = "/mnt/books/dune.epub"
 
 --- Build a HighlightExtractor over a minimal fake of KOReader's UI context
--- @param ui table|nil Overrides for the UI context (annotation, toc, document)
+-- @param ui table|nil Overrides for the UI context (annotation)
 -- @return HighlightExtractor instance
 local function extractorFor(ui)
 	ui = ui or {}
-	return HighlightExtractor:new({
-		document = ui.document or { file = DOC_PATH },
-		annotation = ui.annotation,
-		toc = ui.toc,
-	})
+	return HighlightExtractor:new({ annotation = ui.annotation })
 end
 
 --- Wrap an array of annotations the way ReaderAnnotation holds them
@@ -201,116 +197,6 @@ describe("HighlightExtractor", function()
 			})
 
 			assert.are.equal("from disk", extractorFor():getHighlights(DOC_PATH)[1].text)
-		end)
-	end)
-
-	describe("addChapterNumbers", function()
-		-- A flat ToC in the same order the server sees it: chapter_number is an
-		-- index into this array, which is how the server associates highlights
-		-- with chapters.
-		local TOC = {
-			{ title = "Book One", page = 1 },
-			{ title = "Chapter 1", page = 1 },
-			{ title = "Chapter 2", page = 20 },
-			{ title = "Book Two", page = 50 },
-			{ title = "Chapter 3", page = 50 },
-		}
-
-		--- Resolve chapter numbers for one highlight against a ToC
-		-- @param highlight table The highlight to augment
-		-- @param ui table|nil The UI context; defaults to TOC being loaded. Pass
-		--   an explicit table to model a missing or different ToC.
-		-- @return number|nil The resolved chapter number
-		local function chapterNumberFor(highlight, ui)
-			local highlights = extractorFor(ui or { toc = { toc = TOC } }):addChapterNumbers({ highlight })
-			return highlights[1].chapter_number
-		end
-
-		it("leaves chapter numbers unset when there is no ToC", function()
-			assert.is_nil(chapterNumberFor({ page = 25 }, {}))
-		end)
-
-		it("leaves chapter numbers unset when the ToC is empty", function()
-			assert.is_nil(chapterNumberFor({ page = 25 }, { toc = { toc = {} } }))
-		end)
-
-		it("returns the same array it was given", function()
-			local highlights = { { page = 25 } }
-
-			assert.are.equal(highlights, extractorFor({ toc = { toc = TOC } }):addChapterNumbers(highlights))
-		end)
-
-		it("picks the last ToC entry that starts at or before the page", function()
-			assert.are.equal(3, chapterNumberFor({ page = 25 }))
-		end)
-
-		it("picks the last entry when several share a start page", function()
-			assert.are.equal(2, chapterNumberFor({ page = 10 }))
-		end)
-
-		it("accepts a page given as a numeric string", function()
-			assert.are.equal(3, chapterNumberFor({ page = "25" }))
-		end)
-
-		it("prefers a shallower ToC entry when its title matches the highlight", function()
-			-- Page 55 sits in "Chapter 3" (index 5), but KOReader recorded the
-			-- highlight's chapter at the shallower "Book Two" depth.
-			assert.are.equal(4, chapterNumberFor({ page = 55, chapter = "Book Two" }))
-		end)
-
-		it("uses the containing entry when its own title matches", function()
-			assert.are.equal(5, chapterNumberFor({ page = 55, chapter = "Chapter 3" }))
-		end)
-
-		it("matches titles ignoring case and whitespace runs", function()
-			assert.are.equal(4, chapterNumberFor({ page = 55, chapter = "  book\n\tTWO  " }))
-		end)
-
-		it("trusts position when no earlier entry matches the title", function()
-			assert.are.equal(5, chapterNumberFor({ page = 55, chapter = "Appendix" }))
-		end)
-
-		it("falls back to the first title match when the page precedes the whole ToC", function()
-			assert.are.equal(3, chapterNumberFor({ page = 0, chapter = "Chapter 2" }))
-		end)
-
-		it("leaves the number unset when the page precedes the ToC and no title matches", function()
-			assert.is_nil(chapterNumberFor({ page = 0, chapter = "Appendix" }))
-		end)
-
-		it("resolves a non-numeric page through the document's xpointer lookup", function()
-			local document = {
-				file = DOC_PATH,
-				getPageFromXPointer = function(_, xpointer)
-					assert.are.equal("/body/DocFragment[3]", xpointer)
-					return 25
-				end,
-			}
-
-			local ui = { document = document, toc = { toc = TOC } }
-
-			assert.are.equal(3, chapterNumberFor({ page = "/body/DocFragment[3]" }, ui))
-		end)
-
-		it("falls back to the title when the xpointer lookup throws", function()
-			local document = {
-				file = DOC_PATH,
-				getPageFromXPointer = function()
-					error("document not rendered")
-				end,
-			}
-			local highlight = { page = "/body/DocFragment[3]", chapter = "Chapter 2" }
-			local ui = { document = document, toc = { toc = TOC } }
-
-			assert.are.equal(3, chapterNumberFor(highlight, ui))
-		end)
-
-		it("leaves the number unset when neither page nor chapter can be resolved", function()
-			assert.is_nil(chapterNumberFor({ page = nil, chapter = nil }))
-		end)
-
-		it("ignores a non-string chapter such as a JSON null sentinel", function()
-			assert.is_nil(chapterNumberFor({ page = nil, chapter = {} }))
 		end)
 	end)
 end)

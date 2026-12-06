@@ -373,11 +373,6 @@ function SyncService:_syncHighlights(ui, client_book_id, doc_path, opts)
 
 	log.dbg("Found", #highlights, "highlights")
 
-	if #highlights > 0 then
-		-- Add chapter numbers to highlights
-		highlight_extractor:addChapterNumbers(highlights)
-	end
-
 	-- The ledger is shared by every copy of the book, but only this file's own
 	-- snapshot says anything about what this file has lost or gained.
 	local book_file_hash = BookIdentity.fileHash(doc_path)
