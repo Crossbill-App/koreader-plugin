@@ -2,9 +2,8 @@
 Title Matching Module for Crossbill Sync
 
 Chapter titles reach the plugin from two directions — the device's table of
-contents and the server's chapter list — and both the highlight extractor and
-the digest service compare them. The comparison has to agree with the server's
-own, so the rule lives here once rather than in a copy per caller.
+contents and the server's chapter list — and the digest service compares
+them. The comparison has to agree with the server's own.
 ]]
 
 local TitleMatch = {}
