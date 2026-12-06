@@ -34,7 +34,6 @@ local Network = require("modules/network")
 local TitleMatch = require("modules/title_match")
 local UpgradeRequired = require("modules/upgrade_required")
 
--- Chapter titles are matched the same way everywhere; see modules/title_match.
 local normalizeTitle = TitleMatch.normalize
 
 local DigestService = {}

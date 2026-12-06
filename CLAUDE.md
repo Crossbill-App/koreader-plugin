@@ -55,6 +55,7 @@ The chapter digest
     ├── DigestService - Fetches, caches and matches the current chapter to a digest
     ├── DigestCache   - Digests in SQLite, so a chapter can be read offline
     ├── DigestFormat  - A digest item as title, HTML and plain text; no widgets
+    ├── TitleMatch    - How a chapter title is normalized before it is compared
     └── DigestViewer  - The scrollable HTML dialog that shows one; no spec, by design
 
 The flashcard review -- due cards at the start of a session, ratings back
@@ -78,7 +79,6 @@ Shared by all of them
     ├── DocumentSupport - Whether the open document is an EPUB, and so the plugin's business
     ├── DeviceIdentity  - A stable id for this device, shared by sessions and highlights
     ├── BookIdentity    - The client book id and file hash, the only copy of either formula
-    ├── TitleMatch      - How a chapter title is normalized before it is compared
     ├── HtmlText        - Escapes plain text for the HTML the popups render
     ├── JsonValue       - A nullable response field as a string or nil
     ├── Iso8601         - ISO 8601 timestamps to and from Unix time in UTC: parsed by arithmetic, written with `os.date("!...")`
