@@ -51,8 +51,8 @@ CREATE TABLE IF NOT EXISTS page_views (
 CREATE INDEX IF NOT EXISTS idx_page_views_session_id ON page_views(session_id);
 ]]
 
--- The schema never alters a table it finds, so an older sessions table sheds
--- the columns it no longer has here, keeping every row.
+-- The schema never alters a table it finds, so these drop the columns a
+-- reader's sessions table can still hold; DROP COLUMN keeps every row.
 local MIGRATIONS = {
 	"ALTER TABLE sessions DROP COLUMN book_title",
 	"ALTER TABLE sessions DROP COLUMN book_author",
@@ -71,10 +71,8 @@ INSERT INTO sessions (
 ) VALUES (?, ?, ?, ?, ?)
 ]]
 
--- Only what the upload sends, plus the id the sync marks synced by. The book's
--- file path is written for the record and read by nothing. A session without
--- Page Views, which older versions saved, is left out: the server refuses the
--- whole upload for one.
+-- What the upload sends, plus the id the sync marks synced by. A reader's rows
+-- can lack Page Views, and the server refuses a whole upload holding one.
 local SELECT_UNSYNCED_FOR_BOOK = [[
 SELECT id, start_time, end_time, device_id
 FROM sessions

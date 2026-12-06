@@ -283,7 +283,7 @@ function SessionTracker:_saveSession(session, end_time, reason)
 		return
 	end
 
-	-- The server refuses a whole upload that holds a session without one.
+	-- The server refuses a whole upload that holds a session without Page Views.
 	if #session.page_views == 0 then
 		log.dbg("Discarding session with no Page Views - reason:", reason)
 		return

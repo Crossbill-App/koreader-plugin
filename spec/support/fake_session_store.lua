@@ -7,9 +7,8 @@ one. It implements the same contract: a saved session keeps the columns it was
 given, `getUnsyncedSessionsForBook` answers a book's sessions that have Page
 Views, oldest first -- carrying only the columns the upload sends and the Page
 Views, the way the real query does -- and one marked synced stops being
-answered. Page
-Views outlive their session's sync until `deletePageViews` is asked to remove
-them.
+answered. Page Views outlive their session's sync until `deletePageViews` is
+asked to remove them.
 
 Follows `spec/support/fake_snapshot_store.lua`, down to `fails_at` for the tests
 that need a store to misbehave.

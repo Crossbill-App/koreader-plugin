@@ -390,6 +390,22 @@ describe("SessionTracker", function()
 			assert.are.equal(1, #store.sessions)
 		end)
 
+		it("discards a sitting whose only screen was still showing when reading stopped long ago", function()
+			-- The open Page View's time on screen is the gap, so it is dropped
+			-- and leaves the sitting with none.
+			local tracker, store, clock = trackerWith()
+			local document = bookOpenAt(3)
+			local ui = pageModeUiFor(document)
+
+			tracker:startSession(document, ui)
+			clock.advance(MIN_DURATION)
+			turnTo(tracker, document, ui, 3)
+			clock.advance(ACTIVITY_GAP_SECONDS + 1)
+			tracker:endSession("suspend")
+
+			assert.are.equal(0, #store.sessions)
+		end)
+
 		it("discards a sitting that recorded no Page View, which the server refuses", function()
 			local tracker, store, clock = trackerWith()
 			local document = bookOpenAt(3)
