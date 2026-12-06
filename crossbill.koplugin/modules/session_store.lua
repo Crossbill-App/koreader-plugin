@@ -3,7 +3,7 @@ Session Store for Crossbill Sync
 
 The SQLite half of `modules/sessiontracker`: finished reading sessions as rows,
 each with the Page Views it recorded, and the queries the sync needs over them.
-It knows nothing about when a session begins or ends, nor what a position means
+It knows nothing about when a session begins or ends
 -- that is the tracker's, and keeping it out of here is what lets the tracker be
 tested at all.
 
@@ -23,24 +23,12 @@ SessionStore.__index = SessionStore
 -- database rather than the reader's (see modules/plugin_identity.lua)
 local DB_FILENAME = PluginIdentity.namespace .. "_sessions.sqlite3"
 
--- book_title, book_author, duration_seconds and total_pages are unused. They
--- stay because readers' databases have them, and dropping one rebuilds a table.
 local SCHEMA = [[
 CREATE TABLE IF NOT EXISTS sessions (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    book_file TEXT NOT NULL,
     book_hash TEXT NOT NULL,
-    book_title TEXT,
-    book_author TEXT,
     start_time INTEGER NOT NULL,
     end_time INTEGER NOT NULL,
-    duration_seconds INTEGER,
-    position_type TEXT NOT NULL,
-    start_position TEXT NOT NULL,
-    end_position TEXT NOT NULL,
-    start_page INTEGER,
-    end_page INTEGER,
-    total_pages INTEGER,
     synced INTEGER DEFAULT 0,
     created_at INTEGER DEFAULT (strftime('%s', 'now')),
     device_id TEXT
@@ -62,30 +50,34 @@ CREATE TABLE IF NOT EXISTS page_views (
 CREATE INDEX IF NOT EXISTS idx_page_views_session_id ON page_views(session_id);
 ]]
 
--- The schema creates a missing table but never alters one, so an older
--- sessions table gets later columns here; page_views is a table and needs none.
+-- The schema never alters a table it finds, so these drop the columns a
+-- reader's sessions table can still hold; DROP COLUMN keeps every row.
 local MIGRATIONS = {
-	"ALTER TABLE sessions ADD COLUMN book_author TEXT",
+	"ALTER TABLE sessions DROP COLUMN book_file",
+	"ALTER TABLE sessions DROP COLUMN book_title",
+	"ALTER TABLE sessions DROP COLUMN book_author",
+	"ALTER TABLE sessions DROP COLUMN duration_seconds",
+	"ALTER TABLE sessions DROP COLUMN position_type",
+	"ALTER TABLE sessions DROP COLUMN start_position",
+	"ALTER TABLE sessions DROP COLUMN end_position",
+	"ALTER TABLE sessions DROP COLUMN start_page",
+	"ALTER TABLE sessions DROP COLUMN end_page",
+	"ALTER TABLE sessions DROP COLUMN total_pages",
 }
 
 local INSERT_SESSION = [[
 INSERT INTO sessions (
-    book_file, book_hash,
-    start_time, end_time,
-    position_type, start_position, end_position,
-    start_page, end_page,
-    device_id
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    book_hash, start_time, end_time, device_id
+) VALUES (?, ?, ?, ?)
 ]]
 
--- Only what the upload sends, plus the id the sync marks synced by. The book's
--- file path is written for the record and read by nothing.
+-- What the upload sends, plus the id the sync marks synced by. A reader's rows
+-- can lack Page Views, and the server refuses a whole upload holding one.
 local SELECT_UNSYNCED_FOR_BOOK = [[
-SELECT id, start_time, end_time,
-       position_type, start_position, end_position,
-       start_page, end_page, device_id
+SELECT id, start_time, end_time, device_id
 FROM sessions
 WHERE book_hash = ? AND synced = 0
+  AND EXISTS (SELECT 1 FROM page_views WHERE page_views.session_id = sessions.id)
 ORDER BY start_time ASC
 ]]
 
@@ -137,26 +129,15 @@ end
 -- In one transaction, so a session is never stored without its Page Views: the
 -- server ignores the Page Views of a session it already has, and a session
 -- uploaded without them would never get them.
--- @param session table The session's columns, already decided by the tracker,
---   and `page_views`, an array of {start_xpoint, end_xpoint, shown_at,
---   duration_seconds}
+-- @param session table {book_hash, start_time, end_time, device_id}, already
+--   decided by the tracker, and `page_views`, an array of {start_xpoint,
+--   end_xpoint, shown_at, duration_seconds}
 -- @return boolean Success status
 function SessionStore:saveSession(session)
 	local saved = self.store:transaction(function(store)
 		local inserted = store:exec(
 			INSERT_SESSION,
-			SqliteStore.binds(
-				session.book_file,
-				session.book_hash,
-				session.start_time,
-				session.end_time,
-				session.position_type,
-				session.start_position,
-				session.end_position,
-				session.start_page,
-				session.end_page,
-				session.device_id
-			)
+			SqliteStore.binds(session.book_hash, session.start_time, session.end_time, session.device_id)
 		)
 		if not inserted then
 			return false
@@ -241,12 +222,7 @@ function SessionStore:getUnsyncedSessionsForBook(book_file_hash)
 			id = row[1],
 			start_time = row[2],
 			end_time = row[3],
-			position_type = row[4],
-			start_position = row[5],
-			end_position = row[6],
-			start_page = row[7],
-			end_page = row[8],
-			device_id = row[9],
+			device_id = row[4],
 			page_views = page_views_by_session[tonumber(row[1])] or {},
 		}
 	end)

@@ -631,6 +631,34 @@ describe("SyncService", function()
 			assert.are.same({ 7 }, session_tracker.marked)
 		end)
 
+		it("logs how many uploaded sessions the server refused to store", function()
+			local api = apiForSyncBook({
+				uploadReadingSessions = function()
+					return 200, { created_count = 1, skipped_duplicate_count = 0, refused_count = 2 }
+				end,
+			})
+			local session_tracker = {
+				getUnsyncedSessionsForBook = function()
+					return { { id = 7 }, { id = 8 }, { id = 9 } }
+				end,
+				markSessionsSynced = function() end,
+			}
+			local service = serviceFor(api, { session_tracker = session_tracker })
+			local logged = spy.on(require("logger"), "info")
+
+			service:syncBook(bookFor({}))
+			logged:revert()
+
+			local refused_lines = 0
+			for _, call in ipairs(logged.calls) do
+				local line = table.concat(call.vals, " ", 1, call.vals.n)
+				if line:find("2 refused", 1, true) then
+					refused_lines = refused_lines + 1
+				end
+			end
+			assert.are.equal(1, refused_lines)
+		end)
+
 		describe("the flashcards of the book it syncs", function()
 			local A_HIGHLIGHT = { drawer = "lighten", text = "a passage" }
 

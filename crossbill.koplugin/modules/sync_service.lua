@@ -543,7 +543,18 @@ function SyncService:_syncReadingSessions(ui, client_book_id, doc_path)
 			self.session_tracker:deletePageViews(session_ids)
 		end
 
-		log.info("Synced", #sessions, "reading sessions")
+		-- A refused session is marked synced too: sending it again changes nothing.
+		log.info(
+			"Synced",
+			#sessions,
+			"reading sessions:",
+			tostring(response.created_count),
+			"created,",
+			tostring(response.skipped_duplicate_count),
+			"already there,",
+			tostring(response.refused_count),
+			"refused"
+		)
 		result.synced = #sessions
 	else
 		-- On failure, sessions remain unsynced for retry

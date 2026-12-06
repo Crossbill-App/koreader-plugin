@@ -159,19 +159,23 @@ describe("ApiClient", function()
 	end)
 
 	describe("uploadReadingSessions", function()
-		it("sends the sessions to the sync endpoint in the API's own shape", function()
-			network.setPostResult(200, { created_count = 1, skipped_duplicate_count = 0 })
+		it("sends each session's times, device and Page Views to the sync endpoint", function()
+			network.setPostResult(200, { created_count = 1, skipped_duplicate_count = 0, refused_count = 0 })
 
 			local code = clientWithToken(TOKEN):uploadReadingSessions(CLIENT_BOOK_ID, {
 				{
+					id = 7,
 					start_time = 1700000000,
 					end_time = 1700003600,
 					device_id = "device-1",
-					start_page = 10,
-					end_page = 15,
-					position_type = "xpointer",
-					start_position = "/body/div[1]/p[1]",
-					end_position = "/body/div[1]/p[50]",
+					page_views = {
+						{
+							start_xpoint = "/body/div[1]/p[1]",
+							end_xpoint = "/body/div[1]/p[9]",
+							shown_at = 1700000000,
+							duration_seconds = 42,
+						},
+					},
 				},
 			})
 
@@ -184,62 +188,16 @@ describe("ApiClient", function()
 					start_time = "2023-11-14T22:13:20Z",
 					end_time = "2023-11-14T23:13:20Z",
 					device_id = "device-1",
-					start_page = 10,
-					end_page = 15,
-					start_xpoint = "/body/div[1]/p[1]",
-					end_xpoint = "/body/div[1]/p[50]",
-				},
-			}, payload.sessions)
-		end)
-
-		it("sends each session's Page Views with it", function()
-			network.setPostResult(200, { created_count = 1, skipped_duplicate_count = 0 })
-
-			clientWithToken(TOKEN):uploadReadingSessions(CLIENT_BOOK_ID, {
-				{
-					start_time = 1700000000,
-					end_time = 1700003600,
-					position_type = "xpointer",
-					start_position = "/body/div[1]/p[1]",
-					end_position = "/body/div[1]/p[50]",
 					page_views = {
 						{
 							start_xpoint = "/body/div[1]/p[1]",
 							end_xpoint = "/body/div[1]/p[9]",
-							shown_at = 1700000000,
+							shown_at = "2023-11-14T22:13:20Z",
 							duration_seconds = 42,
 						},
 					},
 				},
-			})
-
-			assert.are.same({
-				{
-					start_xpoint = "/body/div[1]/p[1]",
-					end_xpoint = "/body/div[1]/p[9]",
-					shown_at = "2023-11-14T22:13:20Z",
-					duration_seconds = 42,
-				},
-			}, network.posted_json[1].data.sessions[1].page_views)
-		end)
-
-		it("leaves Page Views out of a session that has none", function()
-			-- An empty Lua table would reach the server as an object where it
-			-- expects a list; left out, the server reads it as no Page Views.
-			network.setPostResult(200, { created_count = 1, skipped_duplicate_count = 0 })
-
-			clientWithToken(TOKEN):uploadReadingSessions(CLIENT_BOOK_ID, {
-				{
-					start_time = 1700000000,
-					end_time = 1700003600,
-					position_type = "xpointer",
-					start_position = "/body/div[1]/p[1]",
-					end_position = "/body/div[1]/p[50]",
-					page_views = {},
-				},
-			})
-
-			assert.is_nil(network.posted_json[1].data.sessions[1].page_views)
+			}, payload.sessions)
 		end)
 	end)
 

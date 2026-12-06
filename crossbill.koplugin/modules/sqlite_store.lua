@@ -82,11 +82,11 @@ function SqliteStore:open(path, schema, migrations)
 		return false
 	end
 
-	-- The schema only creates what is not there yet, so a column added to it
-	-- later never reaches a database that already has the table. Migrations are
-	-- how such a column arrives, and each is guarded on its own: on a database
-	-- that already has it the statement fails, and that is the ordinary case
-	-- rather than a reason to refuse the whole open.
+	-- The schema only creates what is not there yet, so a column added to or
+	-- dropped from it later never reaches a database that already has the
+	-- table. Migrations are how such a change arrives, and each is guarded on
+	-- its own: on a database that already has it the statement fails, and that
+	-- is the ordinary case rather than a reason to refuse the whole open.
 	for _, migration in ipairs(migrations or {}) do
 		local applied, migration_err = pcall(function()
 			self.db:exec(migration)

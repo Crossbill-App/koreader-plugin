@@ -381,47 +381,31 @@ end
 
 --- Upload reading sessions to the server for a single book
 -- @param client_book_id string The client-side book ID (hash of title|author)
--- @param sessions table Array of session records from SessionTracker
+-- @param sessions table Array of session records from SessionTracker, each
+--   with at least one Page View: the server refuses the whole request otherwise
 -- @return number|nil HTTP status code, 200 on success
--- @return table|nil Response data (success, message, created_count, skipped_duplicate_count)
+-- @return table|nil Response data (message, created_count,
+--   skipped_duplicate_count, refused_count)
 -- @return any Error message, nil on success
 function ApiClient:uploadReadingSessions(client_book_id, sessions)
-	-- Transform sessions to API format
 	local api_sessions = {}
 	for _, session in ipairs(sessions) do
-		local api_session = {
+		local page_views = {}
+		for i, page_view in ipairs(session.page_views) do
+			page_views[i] = {
+				start_xpoint = page_view.start_xpoint,
+				end_xpoint = page_view.end_xpoint,
+				shown_at = Iso8601.fromEpoch(page_view.shown_at),
+				-- SQLite hands back an integer as int64 cdata
+				duration_seconds = tonumber(page_view.duration_seconds),
+			}
+		end
+		table.insert(api_sessions, {
 			start_time = Iso8601.fromEpoch(session.start_time),
 			end_time = Iso8601.fromEpoch(session.end_time),
 			device_id = session.device_id,
-			start_page = session.start_page and tonumber(session.start_page) or 0,
-			end_page = session.end_page and tonumber(session.end_page) or 0,
-		}
-
-		-- Map position data based on type
-		if session.position_type == "xpointer" then
-			api_session.start_xpoint = session.start_position
-			api_session.end_xpoint = session.end_position
-		else
-			api_session.start_xpoint = ""
-			api_session.end_xpoint = ""
-		end
-
-		-- Left out when there are none: an empty table would encode as an
-		-- object, and the server reads a missing list as an empty one.
-		if session.page_views and #session.page_views > 0 then
-			api_session.page_views = {}
-			for i, page_view in ipairs(session.page_views) do
-				api_session.page_views[i] = {
-					start_xpoint = page_view.start_xpoint,
-					end_xpoint = page_view.end_xpoint,
-					shown_at = Iso8601.fromEpoch(page_view.shown_at),
-					-- tonumber, as for the times: SQLite hands back cdata int64
-					duration_seconds = tonumber(page_view.duration_seconds),
-				}
-			end
-		end
-
-		table.insert(api_sessions, api_session)
+			page_views = page_views,
+		})
 	end
 
 	log.info("Prepared", #api_sessions, "sessions for upload")
