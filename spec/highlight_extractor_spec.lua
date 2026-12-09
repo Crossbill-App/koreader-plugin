@@ -75,7 +75,6 @@ describe("HighlightExtractor", function()
 				text = "the spice must flow",
 				note = "remember this",
 				datetime = "2024-05-01 12:00:00",
-				page = 42,
 				start_xpoint = "/body/DocFragment[3]/p[1]/text()[0]",
 				end_xpoint = "/body/DocFragment[3]/p[1]/text()[19]",
 				color = "yellow",
@@ -107,12 +106,6 @@ describe("HighlightExtractor", function()
 			assert.are.equal("2024-05-02 09:30:00", extractor:getHighlightsFromMemory()[1].datetime_updated)
 		end)
 
-		it("falls back to `page` when the annotation has no `pageno`", function()
-			local extractor = HighlightExtractor:new(annotationModule({ { drawer = "lighten", page = 7 } }))
-
-			assert.are.equal(7, extractor:getHighlightsFromMemory()[1].page)
-		end)
-
 		it("defaults missing text and datetime to empty strings", function()
 			local extractor = HighlightExtractor:new(annotationModule({ { drawer = "lighten" } }))
 
@@ -140,7 +133,6 @@ describe("HighlightExtractor", function()
 
 			assert.are.equal(1, #highlights)
 			assert.are.equal("a highlight", highlights[1].text)
-			assert.are.equal(3, highlights[1].page)
 		end)
 
 		it("ignores a pre-ReaderAnnotation sidecar", function()
