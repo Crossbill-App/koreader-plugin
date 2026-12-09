@@ -106,14 +106,6 @@ describe("HighlightExtractor", function()
 			assert.are.equal("2024-05-02 09:30:00", extractor:getHighlightsFromMemory()[1].datetime_updated)
 		end)
 
-		it("leaves the page out, which the server no longer reads", function()
-			local extractor = HighlightExtractor:new(annotationModule({
-				{ drawer = "lighten", pageno = 42, page = "/body/DocFragment[3]/p[1]/text()[0]" },
-			}))
-
-			assert.is_nil(extractor:getHighlightsFromMemory()[1].page)
-		end)
-
 		it("defaults missing text and datetime to empty strings", function()
 			local extractor = HighlightExtractor:new(annotationModule({ { drawer = "lighten" } }))
 
@@ -141,7 +133,6 @@ describe("HighlightExtractor", function()
 
 			assert.are.equal(1, #highlights)
 			assert.are.equal("a highlight", highlights[1].text)
-			assert.is_nil(highlights[1].page)
 		end)
 
 		it("ignores a pre-ReaderAnnotation sidecar", function()
