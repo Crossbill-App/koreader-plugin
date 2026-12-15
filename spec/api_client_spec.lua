@@ -74,20 +74,20 @@ describe("ApiClient", function()
 
 		--- Upload with a successful server answer and hand back the payload sent
 		-- @param highlights table The highlights to upload
-		-- @param removed_ids table|nil The ids to remove
+		-- @param withheld_ids table|nil The ids to withhold
 		-- @return table The payload the client built
-		local function payloadFor(highlights, removed_ids)
-			network.setPostResult(200, { highlights_created = 0, highlights_skipped = 0, highlights_removed = 0 })
-			clientWithToken(TOKEN):uploadHighlights(CLIENT_BOOK_ID, highlights, "device-1", removed_ids)
+		local function payloadFor(highlights, withheld_ids)
+			network.setPostResult(200, { highlights_created = 0, highlights_duplicate = 0, highlights_withheld = 0 })
+			clientWithToken(TOKEN):uploadHighlights(CLIENT_BOOK_ID, highlights, "device-1", withheld_ids)
 			return network.posted_json[1].data
 		end
 
 		it("sends the highlights, the book and the device", function()
 			local payload = payloadFor({ A_HIGHLIGHT })
 
-			assert.are.equal(BASE_URL .. "/api/v1/highlights/sync", network.posted_json[1].url)
+			assert.are.equal(BASE_URL .. "/api/v1/highlights/push", network.posted_json[1].url)
 			assert.are.equal(TOKEN, network.posted_json[1].token)
-			assert.are.equal(CLIENT_BOOK_ID, payload.client_book_id)
+			assert.are.equal(CLIENT_BOOK_ID, payload.ereader_book_id)
 			assert.are.equal("device-1", payload.device_id)
 			assert.are.same({ A_HIGHLIGHT }, payload.highlights)
 		end)
@@ -95,14 +95,14 @@ describe("ApiClient", function()
 		it("sends the ids deleted on the device alongside them", function()
 			local payload = payloadFor({ A_HIGHLIGHT }, { 7, 12 })
 
-			assert.are.same({ 7, 12 }, payload.removed_ids)
+			assert.are.same({ 7, 12 }, payload.withheld_ids)
 		end)
 
 		it("leaves the removals out when there are none", function()
 			-- Exactly the payload every older plugin sent, so nothing changes
 			-- for a sync that deleted nothing.
-			assert.is_nil(payloadFor({ A_HIGHLIGHT }, {}).removed_ids)
-			assert.is_nil(payloadFor({ A_HIGHLIGHT }, nil).removed_ids)
+			assert.is_nil(payloadFor({ A_HIGHLIGHT }, {}).withheld_ids)
+			assert.is_nil(payloadFor({ A_HIGHLIGHT }, nil).withheld_ids)
 		end)
 
 		it("sends an empty highlight set as an array, not as an object", function()
@@ -114,7 +114,7 @@ describe("ApiClient", function()
 		end)
 
 		it("returns the counts the server reported", function()
-			network.setPostResult(200, { highlights_created = 2, highlights_skipped = 1, highlights_removed = 3 })
+			network.setPostResult(200, { highlights_created = 2, highlights_duplicate = 1, highlights_withheld = 3 })
 
 			local code, response, err = clientWithToken(TOKEN):uploadHighlights(
 				CLIENT_BOOK_ID,
@@ -124,7 +124,7 @@ describe("ApiClient", function()
 			)
 
 			assert.are.equal(200, code)
-			assert.are.equal(3, response.highlights_removed)
+			assert.are.equal(3, response.highlights_withheld)
 			assert.is_nil(err)
 		end)
 
@@ -159,8 +159,8 @@ describe("ApiClient", function()
 	end)
 
 	describe("uploadReadingSessions", function()
-		it("sends each session's times, device and Page Views to the sync endpoint", function()
-			network.setPostResult(200, { created_count = 1, skipped_duplicate_count = 0, refused_count = 0 })
+		it("sends each session's times, device and Page Views to the push endpoint", function()
+			network.setPostResult(200, { created_count = 1, duplicate_count = 0, refused_count = 0 })
 
 			local code = clientWithToken(TOKEN):uploadReadingSessions(CLIENT_BOOK_ID, {
 				{
@@ -180,9 +180,9 @@ describe("ApiClient", function()
 			})
 
 			assert.are.equal(200, code)
-			assert.are.equal(BASE_URL .. "/api/v1/reading_sessions/sync", network.posted_json[1].url)
+			assert.are.equal(BASE_URL .. "/api/v1/reading_sessions/push", network.posted_json[1].url)
 			local payload = network.posted_json[1].data
-			assert.are.equal(CLIENT_BOOK_ID, payload.client_book_id)
+			assert.are.equal(CLIENT_BOOK_ID, payload.ereader_book_id)
 			assert.are.same({
 				{
 					start_time = "2023-11-14T22:13:20Z",
@@ -197,7 +197,7 @@ describe("ApiClient", function()
 						},
 					},
 				},
-			}, payload.sessions)
+			}, payload.reading_sessions)
 		end)
 	end)
 
@@ -227,9 +227,23 @@ describe("ApiClient", function()
 		end)
 	end)
 
+	describe("getBookDigest", function()
+		it("fetches the book's digests from the ereader endpoint", function()
+			network.setGetResult(200, { items = {} })
+
+			local code = clientWithToken(TOKEN):getBookDigest(CLIENT_BOOK_ID)
+
+			assert.are.equal(200, code)
+			assert.are.equal(
+				BASE_URL .. "/api/v1/ereader/books/" .. CLIENT_BOOK_ID .. "/digests",
+				network.requested[1].url
+			)
+		end)
+	end)
+
 	describe("uploadFlashcardReviews", function()
 		it("sends a rating with its time and a suspend without one", function()
-			network.setPostResult(200, { applied = 2, ignored = 0 })
+			network.setPostResult(200, { applied = 2, refused = 0 })
 
 			local code = clientWithToken(TOKEN):uploadFlashcardReviews({
 				{ flashcard_id = 41, outcome = "good", reviewed_at = "2026-11-30T06:00:00Z" },
@@ -380,7 +394,7 @@ describe("ApiClient", function()
 	end)
 
 	describe("uploadBook", function()
-		local BOOK = { book_id = 1, bookname = "Dune", author = "Frank Herbert" }
+		local BOOK = { book_id = 1, title = "Dune", authors = "Frank Herbert" }
 
 		--- Upload a book with a successful server answer
 		-- @param page_count number|nil The page count to send
@@ -422,7 +436,7 @@ describe("ApiClient", function()
 		it("sends the book id and page count as fields", function()
 			local upload = uploadWith(412)
 
-			assert.are.same({ name = "client_book_id", data = CLIENT_BOOK_ID }, partNamed(upload, "client_book_id"))
+			assert.are.same({ name = "ereader_book_id", data = CLIENT_BOOK_ID }, partNamed(upload, "ereader_book_id"))
 			assert.are.same({ name = "page_count", data = "412" }, partNamed(upload, "page_count"))
 		end)
 
@@ -763,7 +777,7 @@ describe("ApiClient", function()
 			)
 
 			assert.are.same(network.posted_json[1].data, network.posted_json[2].data)
-			assert.are.equal(CLIENT_BOOK_ID, network.posted_json[2].data.client_book_id)
+			assert.are.equal(CLIENT_BOOK_ID, network.posted_json[2].data.ereader_book_id)
 		end)
 
 		it("reports a second refusal rather than trying a third time", function()
