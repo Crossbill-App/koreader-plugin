@@ -402,8 +402,8 @@ function SyncService:_syncHighlights(ui, client_book_id, doc_path, opts)
 
 	if response then
 		result.created = response.highlights_created or 0
-		result.skipped = response.highlights_skipped or 0
-		result.removed = response.highlights_removed or 0
+		result.skipped = response.highlights_duplicate or 0
+		result.removed = response.highlights_withheld or 0
 	end
 
 	return result
@@ -411,7 +411,7 @@ end
 
 --- Mark the highlights this device made itself before they are pushed
 -- A flagged highlight tells the server the reader highlighted the passage
--- deliberately, so a copy it had removed or deleted is revived rather than
+-- deliberately, so a copy it had withheld or deleted is revived rather than
 -- swallowed as a stale echo. Like the diff, this leans on the ledger: a book
 -- that has never pulled, or whose snapshot another copy of it recorded, flags
 -- nothing and pushes exactly as it did before.
@@ -542,7 +542,7 @@ function SyncService:_syncReadingSessions(ui, client_book_id, doc_path)
 			"reading sessions:",
 			tostring(response.created_count),
 			"created,",
-			tostring(response.skipped_duplicate_count),
+			tostring(response.duplicate_count),
 			"already there,",
 			tostring(response.refused_count),
 			"refused"

@@ -364,7 +364,7 @@ end
 --- Mark the highlights this device made since its last pull
 -- A highlight whose text the snapshot does not hold has never come from the
 -- server, so pushing it is a deliberate act: the server takes the flag as leave
--- to revive a highlight it had removed or soft-deleted under that same text.
+-- to revive a highlight it had withheld or soft-deleted under that same text.
 --
 -- A book with no snapshot is left unflagged. Its sidecar may predate everything
 -- the account has since deleted on the web, and flagging it blind would revive
@@ -408,7 +408,7 @@ function HighlightSnapshot:flagNew(client_book_id, highlights, book_file_hash)
 		-- Text the server could not have hashed has no identity to compare, and
 		-- the server cannot match it to anything either, so it stays unflagged.
 		if text_hash and not from_server[text_hash] then
-			highlight.is_new = true
+			highlight.revive = true
 			flagged = flagged + 1
 		end
 	end

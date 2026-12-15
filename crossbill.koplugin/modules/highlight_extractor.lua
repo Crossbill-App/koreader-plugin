@@ -40,19 +40,19 @@ local function asXpoint(position)
 	return nil
 end
 
---- Convert a raw annotation to our standard highlight format
+--- Convert a KOReader annotation to a highlights Push item
 -- @param annotation table The raw annotation object
--- @return table Formatted highlight object
+-- @return table The Push item, in the server's field names
 local function formatHighlight(annotation)
 	return {
 		text = annotation.text or "",
-		note = annotation.note or nil,
+		highlight_note = annotation.note or nil,
 		datetime = annotation.datetime or "",
-		datetime_updated = annotation.datetime_updated,
+		ereader_updated_at = annotation.datetime_updated,
 		start_xpoint = asXpoint(annotation.pos0),
 		end_xpoint = asXpoint(annotation.pos1),
 		color = annotation.color or nil,
-		drawer = annotation.drawer or nil,
+		drawing_style = annotation.drawer or nil,
 	}
 end
 

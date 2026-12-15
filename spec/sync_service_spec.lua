@@ -72,7 +72,7 @@ local function ledgerRecording(opts)
 			local count = 0
 			for _, highlight in ipairs(highlights) do
 				if opts.new_texts and opts.new_texts[highlight.text] then
-					highlight.is_new = true
+					highlight.revive = true
 					count = count + 1
 				end
 			end
@@ -515,8 +515,8 @@ describe("SyncService", function()
 					return 200,
 						{
 							highlights_created = #highlights,
-							highlights_skipped = 0,
-							highlights_removed = removed_ids and #removed_ids or 0,
+							highlights_duplicate = 0,
+							highlights_withheld = removed_ids and #removed_ids or 0,
 						}
 				end,
 				getHighlights = function()
@@ -592,7 +592,7 @@ describe("SyncService", function()
 			service:syncBook(bookFor({ edited }))
 
 			assert.are.equal(1, #api.uploaded.highlights)
-			assert.is_string(api.uploaded.highlights[1].datetime_updated)
+			assert.is_string(api.uploaded.highlights[1].ereader_updated_at)
 		end)
 
 		it("sends the device id with the highlights", function()
@@ -628,10 +628,10 @@ describe("SyncService", function()
 			assert.are.same({ 7 }, session_tracker.marked)
 		end)
 
-		it("logs how many uploaded sessions the server refused to store", function()
+		it("logs how many uploaded sessions the server already had or refused to store", function()
 			local api = apiForSyncBook({
 				uploadReadingSessions = function()
-					return 200, { created_count = 1, skipped_duplicate_count = 0, refused_count = 2 }
+					return 200, { created_count = 1, duplicate_count = 4, refused_count = 2 }
 				end,
 			})
 			local session_tracker = {
@@ -646,14 +646,14 @@ describe("SyncService", function()
 			service:syncBook(bookFor({}))
 			logged:revert()
 
-			local refused_lines = 0
+			local counted_lines = 0
 			for _, call in ipairs(logged.calls) do
 				local line = table.concat(call.vals, " ", 1, call.vals.n)
-				if line:find("2 refused", 1, true) then
-					refused_lines = refused_lines + 1
+				if line:find("4 already there", 1, true) and line:find("2 refused", 1, true) then
+					counted_lines = counted_lines + 1
 				end
 			end
-			assert.are.equal(1, refused_lines)
+			assert.are.equal(1, counted_lines)
 		end)
 
 		describe("the flashcards of the book it syncs", function()
@@ -928,6 +928,18 @@ describe("SyncService", function()
 				assert.are.equal(2, result.highlights_removed)
 			end)
 
+			it("reports how many pushed highlights the server already had", function()
+				local api = apiForSyncBook({
+					uploadHighlights = function()
+						return 200, { highlights_created = 0, highlights_duplicate = 1, highlights_withheld = 0 }
+					end,
+				})
+
+				local result = syncWithDiff(api, { ids = {}, mass_removal = false })
+
+				assert.are.equal(1, result.highlights_skipped)
+			end)
+
 			it("pushes removals even when the book has no highlights left", function()
 				-- The upload is the only channel removals travel on, so a book
 				-- emptied on the device still has something to say.
@@ -1082,8 +1094,8 @@ describe("SyncService", function()
 
 				syncWithFlagging(api, { new_texts = { ["another passage"] = true } })
 
-				assert.is_nil(api.uploaded.highlights[1].is_new)
-				assert.is_true(api.uploaded.highlights[2].is_new)
+				assert.is_nil(api.uploaded.highlights[1].revive)
+				assert.is_true(api.uploaded.highlights[2].revive)
 			end)
 
 			it("flags the extracted highlights of the book being synced", function()
@@ -1105,8 +1117,8 @@ describe("SyncService", function()
 
 				syncWithFlagging(api)
 
-				assert.is_nil(api.uploaded.highlights[1].is_new)
-				assert.is_nil(api.uploaded.highlights[2].is_new)
+				assert.is_nil(api.uploaded.highlights[1].revive)
+				assert.is_nil(api.uploaded.highlights[2].revive)
 			end)
 
 			it("still pushes the highlights when the ledger throws", function()
@@ -1118,7 +1130,7 @@ describe("SyncService", function()
 
 				assert.is_true(result.success)
 				assert.are.equal(2, #api.uploaded.highlights)
-				assert.is_nil(api.uploaded.highlights[1].is_new)
+				assert.is_nil(api.uploaded.highlights[1].revive)
 			end)
 
 			it("pushes unflagged highlights when there is no ledger at all", function()
@@ -1128,7 +1140,7 @@ describe("SyncService", function()
 				local result = service:syncBook(bookFor({ A_PASSAGE }))
 
 				assert.is_true(result.success)
-				assert.is_nil(api.uploaded.highlights[1].is_new)
+				assert.is_nil(api.uploaded.highlights[1].revive)
 			end)
 		end)
 
@@ -1191,7 +1203,7 @@ describe("SyncService", function()
 
 				service:syncBook(bookFor({ ITS_OWN_HIGHLIGHT }, COPY_PATH))
 
-				assert.is_nil(api.uploaded.highlights[1].is_new)
+				assert.is_nil(api.uploaded.highlights[1].revive)
 			end)
 
 			it("owns the ledger after its own pull and diffs normally from then on", function()

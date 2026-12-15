@@ -56,7 +56,7 @@ describe("HighlightExtractor", function()
 			assert.are.same({}, extractor:getHighlightsFromMemory())
 		end)
 
-		it("maps an annotation onto the highlight without its chapter title", function()
+		it("maps an annotation onto the Push item without its chapter title", function()
 			local extractor = HighlightExtractor:new(annotationModule({
 				{
 					drawer = "underscore",
@@ -73,12 +73,12 @@ describe("HighlightExtractor", function()
 
 			assert.are.same({
 				text = "the spice must flow",
-				note = "remember this",
+				highlight_note = "remember this",
 				datetime = "2024-05-01 12:00:00",
 				start_xpoint = "/body/DocFragment[3]/p[1]/text()[0]",
 				end_xpoint = "/body/DocFragment[3]/p[1]/text()[19]",
 				color = "yellow",
-				drawer = "underscore",
+				drawing_style = "underscore",
 			}, extractor:getHighlightsFromMemory()[1])
 		end)
 
@@ -98,12 +98,12 @@ describe("HighlightExtractor", function()
 			assert.is_nil(highlight.end_xpoint)
 		end)
 
-		it("carries datetime_updated through when the annotation has one", function()
+		it("sends the annotation's datetime_updated as ereader_updated_at", function()
 			local extractor = HighlightExtractor:new(annotationModule({
 				{ drawer = "lighten", datetime_updated = "2024-05-02 09:30:00" },
 			}))
 
-			assert.are.equal("2024-05-02 09:30:00", extractor:getHighlightsFromMemory()[1].datetime_updated)
+			assert.are.equal("2024-05-02 09:30:00", extractor:getHighlightsFromMemory()[1].ereader_updated_at)
 		end)
 
 		it("defaults missing text and datetime to empty strings", function()

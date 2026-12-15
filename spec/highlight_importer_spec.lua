@@ -272,11 +272,11 @@ describe("HighlightImporter", function()
 			importer:replaceHighlights(reader, {
 				serverItem({
 					text = "the spice must flow",
-					note = "remember this",
+					highlight_note = "remember this",
 					datetime = "2024-05-01 12:00:00",
-					datetime_updated = "2024-05-02 09:30:00",
-					device_style = "underscore",
-					device_color = "cyan",
+					ereader_updated_at = "2024-05-02 09:30:00",
+					drawing_style = "underscore",
+					color = "cyan",
 					chapter_name = "Book One",
 				}),
 			})
@@ -312,7 +312,7 @@ describe("HighlightImporter", function()
 		it("falls back to the reader's drawer for an unknown style", function()
 			local reader = readerFor({ highlight = { saved_drawer = "invert" } })
 
-			importer:replaceHighlights(reader, { serverItem({ device_style = "sparkles" }) })
+			importer:replaceHighlights(reader, { serverItem({ drawing_style = "sparkles" }) })
 
 			assert.are.equal("invert", highlightsOf(reader)[1].drawer)
 		end)
@@ -320,7 +320,7 @@ describe("HighlightImporter", function()
 		it("falls back to lighten when the reader has no saved drawer", function()
 			local reader = readerFor()
 
-			importer:replaceHighlights(reader, { serverItem({ device_style = JSON_NULL }) })
+			importer:replaceHighlights(reader, { serverItem({ drawing_style = JSON_NULL }) })
 
 			assert.are.equal("lighten", highlightsOf(reader)[1].drawer)
 		end)
@@ -329,7 +329,7 @@ describe("HighlightImporter", function()
 			for _, drawer in ipairs({ "lighten", "underscore", "strikeout", "invert" }) do
 				local reader = readerFor()
 
-				importer:replaceHighlights(reader, { serverItem({ device_style = drawer }) })
+				importer:replaceHighlights(reader, { serverItem({ drawing_style = drawer }) })
 
 				assert.are.equal(drawer, highlightsOf(reader)[1].drawer)
 			end
@@ -338,7 +338,7 @@ describe("HighlightImporter", function()
 		it("falls back to the reader's colour when the server sends none", function()
 			local reader = readerFor({ highlight = { saved_color = "gray" } })
 
-			importer:replaceHighlights(reader, { serverItem({ device_color = JSON_NULL }) })
+			importer:replaceHighlights(reader, { serverItem({ color = JSON_NULL }) })
 
 			assert.are.equal("gray", highlightsOf(reader)[1].color)
 		end)
@@ -370,7 +370,7 @@ describe("HighlightImporter", function()
 		it("treats a null note as no note at all", function()
 			local reader = readerFor()
 
-			importer:replaceHighlights(reader, { serverItem({ note = JSON_NULL }) })
+			importer:replaceHighlights(reader, { serverItem({ highlight_note = JSON_NULL }) })
 
 			local highlight = highlightsOf(reader)[1]
 			assert.is_nil(highlight.note)
@@ -380,7 +380,7 @@ describe("HighlightImporter", function()
 		it("seeds crossbill_note_seen so the pulled note is not restamped as an edit", function()
 			local reader = readerFor()
 
-			importer:replaceHighlights(reader, { serverItem({ note = "remember this" }) })
+			importer:replaceHighlights(reader, { serverItem({ highlight_note = "remember this" }) })
 
 			assert.are.equal("remember this", highlightsOf(reader)[1].crossbill_note_seen)
 		end)
@@ -432,7 +432,7 @@ describe("HighlightImporter", function()
 				annotations = { deviceHighlight({ note = "remember this", crossbill_note_seen = "stale" }) },
 			})
 
-			local result = importer:replaceHighlights(reader, { serverItem({ note = "remember this" }) })
+			local result = importer:replaceHighlights(reader, { serverItem({ highlight_note = "remember this" }) })
 
 			assert.is_true(result.unchanged)
 		end)
@@ -440,7 +440,7 @@ describe("HighlightImporter", function()
 		it("replaces when a note differs", function()
 			local reader = readerFor({ annotations = { deviceHighlight({ note = "old note" }) } })
 
-			local result = importer:replaceHighlights(reader, { serverItem({ note = "new note" }) })
+			local result = importer:replaceHighlights(reader, { serverItem({ highlight_note = "new note" }) })
 
 			assert.is_nil(result.unchanged)
 			assert.are.equal(1, result.inserted)
@@ -450,7 +450,7 @@ describe("HighlightImporter", function()
 		it("replaces when the colour differs", function()
 			local reader = readerFor({ annotations = { deviceHighlight({ color = "yellow" }) } })
 
-			local result = importer:replaceHighlights(reader, { serverItem({ device_color = "cyan" }) })
+			local result = importer:replaceHighlights(reader, { serverItem({ color = "cyan" }) })
 
 			assert.are.equal(1, result.inserted)
 		end)
@@ -461,7 +461,7 @@ describe("HighlightImporter", function()
 			})
 
 			local result = importer:replaceHighlights(reader, {
-				serverItem({ datetime_updated = "2024-05-02 09:30:00" }),
+				serverItem({ ereader_updated_at = "2024-05-02 09:30:00" }),
 			})
 
 			assert.are.equal(1, result.inserted)
@@ -514,7 +514,8 @@ describe("HighlightImporter", function()
 		it("counts nothing for a highlight the server only edited", function()
 			local reader = readerFor({ annotations = { deviceHighlight() } })
 
-			local result = importer:replaceHighlights(reader, { serverItem({ note = "edited in the web app" }) })
+			local result =
+				importer:replaceHighlights(reader, { serverItem({ highlight_note = "edited in the web app" }) })
 
 			assert.are.equal(1, result.inserted)
 			assert.are.equal(0, result.new_highlights)
@@ -631,7 +632,7 @@ describe("HighlightImporter", function()
 		it("announces a highlight carrying a note as a note", function()
 			local reader = readerFor()
 
-			importer:replaceHighlights(reader, { serverItem({ note = "remember this" }) })
+			importer:replaceHighlights(reader, { serverItem({ highlight_note = "remember this" }) })
 
 			local payload = reader:eventsNamed("AnnotationsModified")[1].args[1]
 			assert.are.equal(1, payload.nb_notes_added)
