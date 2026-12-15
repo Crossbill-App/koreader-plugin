@@ -4,7 +4,7 @@ Book Identity Module for Crossbill Sync
 The two hashes a book is known by, in one place:
 
 - the client book id, `md5("title|author")`, which every copy of a book shares
-  and the server deduplicates books by
+  and the server deduplicates books by, under the name `ereader_book_id`
 - the file hash, `md5(path)`, which tells one reader's copy of a book from
   another's and keys the local session and snapshot records
 
