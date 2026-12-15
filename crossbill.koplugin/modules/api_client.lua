@@ -251,57 +251,57 @@ function ApiClient:_authorizedMultipart(path, parts, what, failure)
 	end)
 end
 
---- Upload highlights to the server
--- Removals ride inside the upload rather than in a call of their own: one round
--- trip on an e-reader's WiFi, and one server transaction, so a sync cannot die
--- between the two halves. The field is left out entirely when there is nothing
--- to remove, which is the payload every older plugin sent.
--- @param client_book_id string The client-side book ID (hash of title|author)
--- @param highlights table Array of highlights; one the device made since its
---   last pull carries is_new, which lets the server revive a copy it had
---   removed or deleted under the same text
+--- Push highlights to the server
+-- Withheld ids ride inside the push rather than in a call of their own: one
+-- round trip on an e-reader's WiFi, and one server transaction, so a sync cannot
+-- die between the two halves. The field is left out entirely when there is
+-- nothing to withhold.
+-- @param client_book_id string The ereader book ID (hash of title|author)
+-- @param highlights table Array of Push items; one the device made since its
+--   last pull carries revive, which lets the server revive a copy it had
+--   withheld or deleted under the same text
 -- @param device_id string|nil Identifier of the device the highlights came from
--- @param removed_ids table|nil Server ids of highlights deleted on this device
+-- @param withheld_ids table|nil Server ids of highlights deleted on this device
 -- @return number|nil HTTP status code, 200 on success
 -- @return table|nil Response data containing highlights_created,
---   highlights_skipped, highlights_removed, highlights_refused
+--   highlights_duplicate, highlights_withheld, highlights_refused
 -- @return any Error message, nil on success
-function ApiClient:uploadHighlights(client_book_id, highlights, device_id, removed_ids)
+function ApiClient:uploadHighlights(client_book_id, highlights, device_id, withheld_ids)
 	local payload = {
-		client_book_id = client_book_id,
+		ereader_book_id = client_book_id,
 		-- An empty Lua table encodes as a JSON object, which the server rejects
-		-- where it expects a list. A removal-only push carries no highlights, so
+		-- where it expects a list. A withhold-only push carries no highlights, so
 		-- the empty case has to be the decoder's array marker.
 		highlights = (#highlights > 0) and highlights or empty_array,
 		device_id = device_id,
-		removed_ids = (removed_ids and #removed_ids > 0) and removed_ids or nil,
+		withheld_ids = (withheld_ids and #withheld_ids > 0) and withheld_ids or nil,
 	}
 
-	return self:_authorizedPost("/highlights/sync", payload, "highlights")
+	return self:_authorizedPost("/highlights/push", payload, "highlights")
 end
 
---- Get book metadata from server by client_book_id
--- @param client_book_id string The client-side book ID (hash of title|author)
+--- Get book metadata from server by its ereader book ID
+-- @param client_book_id string The ereader book ID (hash of title|author)
 -- @return number|nil HTTP status code
--- @return table|nil Response data containing book_id, bookname, author
+-- @return table|nil Response data containing book_id, title, authors
 -- @return any Error message, nil on success
 function ApiClient:getBookMetadata(client_book_id)
 	return self:_authorizedGet("/ereader/books/" .. client_book_id, "book metadata")
 end
 
---- Get a book's chapter digests from the server by client_book_id
--- @param client_book_id string The client-side book ID (hash of title|author)
+--- Get a book's chapter digests from the server by its ereader book ID
+-- @param client_book_id string The ereader book ID (hash of title|author)
 -- @return number|nil HTTP status code
 -- @return table|nil Response data containing an "items" array of chapter digests
 -- @return any Error message, nil on success
 function ApiClient:getBookDigest(client_book_id)
-	return self:_authorizedGet("/ereader/books/" .. client_book_id .. "/digest", "book digests")
+	return self:_authorizedGet("/ereader/books/" .. client_book_id .. "/digests", "book digests")
 end
 
---- Get a book's highlights from the server by client_book_id
+--- Get a book's highlights from the server by its ereader book ID
 -- The server is the master copy: this returns every live highlight of the book,
 -- including ones made on other devices.
--- @param client_book_id string The client-side book ID (hash of title|author)
+-- @param client_book_id string The ereader book ID (hash of title|author)
 -- @return number|nil HTTP status code
 -- @return table|nil Array of highlight items, empty when the book has none
 -- @return any Error message, nil on success
@@ -329,7 +329,7 @@ function ApiClient:getHighlights(client_book_id)
 end
 
 --- The form parts of a book upload, page_count left out when unknown
--- @param client_book_id string The client-side book ID (hash of title|author)
+-- @param client_book_id string The ereader book ID (hash of title|author)
 -- @param page_count number|nil KOReader's page count for the book
 -- @param epub_data string The EPUB file binary data
 -- @param filename string The EPUB's file name
@@ -337,7 +337,7 @@ end
 local function bookUploadParts(client_book_id, page_count, epub_data, filename)
 	local parts = {
 		{ name = "epub", filename = filename, content_type = "application/epub+zip", data = epub_data },
-		{ name = "client_book_id", data = client_book_id },
+		{ name = "ereader_book_id", data = client_book_id },
 	}
 	if page_count then
 		table.insert(parts, { name = "page_count", data = tostring(page_count) })
@@ -346,7 +346,7 @@ local function bookUploadParts(client_book_id, page_count, epub_data, filename)
 end
 
 --- Create a book on the server from its EPUB, a no-op for a book it already has
--- @param client_book_id string The client-side book ID (hash of title|author)
+-- @param client_book_id string The ereader book ID (hash of title|author)
 -- @param page_count number|nil KOReader's page count for the book
 -- @param epub_data string The EPUB file binary data
 -- @param filename string The EPUB's file name
@@ -379,13 +379,13 @@ function ApiClient:uploadFlashcardReviews(entries)
 	return self:_authorizedPost("/ereader/flashcard_reviews", { reviews = reviews }, "flashcard reviews")
 end
 
---- Upload reading sessions to the server for a single book
--- @param client_book_id string The client-side book ID (hash of title|author)
+--- Push reading sessions to the server for a single book
+-- @param client_book_id string The ereader book ID (hash of title|author)
 -- @param sessions table Array of session records from SessionTracker, each
 --   with at least one Page View: the server refuses the whole request otherwise
 -- @return number|nil HTTP status code, 200 on success
 -- @return table|nil Response data (message, created_count,
---   skipped_duplicate_count, refused_count)
+--   duplicate_count, refused_count)
 -- @return any Error message, nil on success
 function ApiClient:uploadReadingSessions(client_book_id, sessions)
 	local api_sessions = {}
@@ -411,11 +411,11 @@ function ApiClient:uploadReadingSessions(client_book_id, sessions)
 	log.info("Prepared", #api_sessions, "sessions for upload")
 
 	local payload = {
-		client_book_id = client_book_id,
-		sessions = (#api_sessions > 0) and api_sessions or empty_array,
+		ereader_book_id = client_book_id,
+		reading_sessions = (#api_sessions > 0) and api_sessions or empty_array,
 	}
 
-	return self:_authorizedPost("/reading_sessions/sync", payload, "reading sessions")
+	return self:_authorizedPost("/reading_sessions/push", payload, "reading sessions")
 end
 
 return ApiClient

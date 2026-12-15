@@ -91,17 +91,17 @@ end
 -- @param defaults table Fallback drawer and color
 -- @return table The annotation item
 local function buildItem(ui, source, start_xpoint, end_xpoint, defaults)
-	local drawer = JsonValue.asText(source.device_style)
-	local note = asNonEmptyString(source.note)
+	local drawer = JsonValue.asText(source.drawing_style)
+	local note = asNonEmptyString(source.highlight_note)
 	local item = {
 		page = start_xpoint,
 		pos0 = start_xpoint,
 		pos1 = end_xpoint,
 		text = JsonValue.asText(source.text) or "",
 		datetime = asNonEmptyString(source.datetime),
-		datetime_updated = asNonEmptyString(source.datetime_updated),
+		datetime_updated = asNonEmptyString(source.ereader_updated_at),
 		drawer = (drawer and VALID_DRAWERS[drawer]) and drawer or defaults.drawer,
-		color = asNonEmptyString(source.device_color) or defaults.color,
+		color = asNonEmptyString(source.color) or defaults.color,
 		note = note,
 		chapter = chapterTitle(ui, source, start_xpoint),
 	}

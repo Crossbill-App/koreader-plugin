@@ -469,8 +469,8 @@ describe("HighlightSnapshot", function()
 			})
 
 			assert.are.equal(1, flagged)
-			assert.is_nil(pushed[1].is_new)
-			assert.is_true(pushed[2].is_new)
+			assert.is_nil(pushed[1].revive)
+			assert.is_true(pushed[2].revive)
 		end)
 
 		it("leaves a highlight the pull placed unflagged", function()
@@ -485,15 +485,15 @@ describe("HighlightSnapshot", function()
 			})
 
 			assert.are.equal(0, flagged)
-			assert.is_nil(pushed[1].is_new)
-			assert.is_nil(pushed[2].is_new)
+			assert.is_nil(pushed[1].revive)
+			assert.is_nil(pushed[2].revive)
 		end)
 
 		it("flags everything a book enrolled with no highlights pushes", function()
 			local flagged, pushed = flagAfterRecording({}, { { text = "Fear is the mind-killer" } })
 
 			assert.are.equal(1, flagged)
-			assert.is_true(pushed[1].is_new)
+			assert.is_true(pushed[1].revive)
 		end)
 
 		it("flags nothing for a book that has never pulled", function()
@@ -503,7 +503,7 @@ describe("HighlightSnapshot", function()
 			local flagged, pushed = flagAfterRecording(nil, { { text = "Fear is the mind-killer" } })
 
 			assert.are.equal(0, flagged)
-			assert.is_nil(pushed[1].is_new)
+			assert.is_nil(pushed[1].revive)
 		end)
 
 		it("re-flags a highlight the reader deleted and highlighted again", function()
@@ -517,7 +517,7 @@ describe("HighlightSnapshot", function()
 			local pushed = { { text = "Fear is the mind-killer" } }
 
 			assert.are.equal(1, snapshot:flagNew(CLIENT_BOOK_ID, pushed, FILE_HASH))
-			assert.is_true(pushed[1].is_new)
+			assert.is_true(pushed[1].revive)
 		end)
 
 		it("leaves a highlight without usable text unflagged", function()
@@ -529,8 +529,8 @@ describe("HighlightSnapshot", function()
 			})
 
 			assert.are.equal(0, flagged)
-			assert.is_nil(pushed[1].is_new)
-			assert.is_nil(pushed[2].is_new)
+			assert.is_nil(pushed[1].revive)
+			assert.is_nil(pushed[2].revive)
 		end)
 
 		it("refuses a highlight set that is not a list", function()
@@ -556,7 +556,7 @@ describe("HighlightSnapshot", function()
 			local pushed = { { text = "deleted on the web months ago" } }
 
 			assert.are.equal(0, snapshot:flagNew(CLIENT_BOOK_ID, pushed, OTHER_FILE_HASH))
-			assert.is_nil(pushed[1].is_new)
+			assert.is_nil(pushed[1].revive)
 		end)
 
 		it("flags nothing against a snapshot recorded before ownership was tracked", function()
@@ -565,7 +565,7 @@ describe("HighlightSnapshot", function()
 			local pushed = { { text = "made on this device just now" } }
 
 			assert.are.equal(0, snapshot:flagNew(CLIENT_BOOK_ID, pushed, FILE_HASH))
-			assert.is_nil(pushed[1].is_new)
+			assert.is_nil(pushed[1].revive)
 		end)
 
 		it("flags nothing when the file being synced cannot be identified", function()
@@ -574,7 +574,7 @@ describe("HighlightSnapshot", function()
 			local pushed = { { text = "made on this device just now" } }
 
 			assert.are.equal(0, snapshot:flagNew(CLIENT_BOOK_ID, pushed, nil))
-			assert.is_nil(pushed[1].is_new)
+			assert.is_nil(pushed[1].revive)
 		end)
 	end)
 

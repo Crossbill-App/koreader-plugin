@@ -110,6 +110,11 @@ Shared by all of them
   one in SQLite raises and rolls the transaction back, so every nullable field
   of a response passes a type check before it is bound or used as a string --
   `JsonValue.asText` for a text field
+- A highlight crosses the wire in the server's field names and lives on the
+  device in KOReader's: `HighlightExtractor` turns an annotation into a Push
+  item (`drawer` -> `drawing_style`, `note` -> `highlight_note`,
+  `datetime_updated` -> `ereader_updated_at`) and `HighlightImporter` turns a
+  pulled item back. The SQLite stores keep their own column names
 
 **Data flow:**
 
@@ -117,7 +122,8 @@ A sync is one ordered walk through `SyncService:syncBook`, and it is both a
 push and a pull:
 
 1. `BookMetadata` extracts title, author and page count from the document, and
-   `BookIdentity` hashes title and author into the client book id the server knows the book by
+   `BookIdentity` hashes title and author into the client book id the server knows the book by,
+   which travels as `ereader_book_id`
 2. `SyncService` asks the server for that book and, when it is new, uploads the
    EPUB in one call that creates it; a book the server already has is not sent
 3. `NoteEdits` stamps the notes edited since the last sync, then
@@ -176,7 +182,7 @@ rather than after every tap.
 `modules/book_identity.lua` owns both hashes, and is the only place either
 formula is written:
 
-- `client_book_id`: MD5 hash of "title|author" - used for server-side deduplication
+- `client_book_id`: MD5 hash of "title|author" - used for server-side deduplication, sent to the server as `ereader_book_id`
 - `book_file_hash`: MD5 hash of file path - used for local session tracking
 
 They live together because the snapshot ledger decides whose highlights it is

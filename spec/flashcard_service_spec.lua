@@ -68,7 +68,7 @@ local function apiAnswering(fetches, uploads)
 		uploadFlashcardReviews = function(self, entries)
 			table.insert(self.uploaded, entries)
 			local code = uploads[math.min(#self.uploaded, #uploads)]
-			return code, code == 200 and { applied = #entries, ignored = 0 } or nil, nil
+			return code, code == 200 and { applied = #entries, refused = 0 } or nil, nil
 		end,
 	}
 end
@@ -335,7 +335,7 @@ describe("FlashcardService", function()
 		return {
 			uploadFlashcardReviews = function()
 				table.insert(steps, { step = "upload", timeouts = network.timeouts })
-				return 200, { applied = 1, ignored = 0 }
+				return 200, { applied = 1, refused = 0 }
 			end,
 			getBookFlashcards = function()
 				table.insert(steps, { step = "fetch", timeouts = network.timeouts })
